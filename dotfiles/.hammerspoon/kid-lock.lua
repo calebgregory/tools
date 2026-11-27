@@ -71,9 +71,9 @@ local blockedEventTypes = toEventTypes(BLOCKED_EVENT_NAMES)
 
 -- Some keyboards send F-keys for media; whitelist those when locked.
 local ALLOWLIST_KEYCODES = {
-  [hs.keycodes.map["f10"]] = true, -- mute
-  [hs.keycodes.map["f11"]] = true, -- vol down
-  [hs.keycodes.map["f12"]] = true, -- vol up
+--  [hs.keycodes.map["f10"]] = true, -- mute
+--  [hs.keycodes.map["f11"]] = true, -- vol down
+--  [hs.keycodes.map["f12"]] = true, -- vol up
 }
 
 -- Also let system-defined media keys through (volume/brightness/play, etc.)
