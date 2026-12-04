@@ -65,3 +65,48 @@ def test_shared_namespace_takes_precedence(tmp_path: Path, monkeypatch: pytest.M
 
     assert config is not None
     assert config.lemons.project_targets == {"work-org": Path.home() / "new"}
+
+
+def test_loads_work_vault_shares(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config_file = tmp_path / ".env.toml"
+    config_file.write_text(
+        '[vault.work]\nroot = "~/notes"\nshare-header = "> hi"\n'
+        '[[vault.work.shares]]\nsource = "~/a.md"\ndest = "shared/a.md"\n'
+    )
+    monkeypatch.setattr(env, "_ENV_TOML", config_file)
+
+    config = env.load_env()
+
+    assert config is not None
+    assert config.vault.work == env.WorkVaultConfig(
+        root=Path.home() / "notes",
+        share_header="> hi",
+        shares=[env.WorkVaultShare(source=Path.home() / "a.md", dest=Path("shared/a.md"))],
+    )
+
+
+def test_add_and_remove_a_work_vault_share_keep_the_rest_of_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = '# a comment to keep\n[immich]\napi_key = "secret"\n\n[vault.work]\nroot = "~/notes"\n'
+    config_file = tmp_path / ".env.toml"
+    config_file.write_text(original)
+    monkeypatch.setattr(env, "_ENV_TOML", config_file)
+    share = env.WorkVaultShare(source=Path.home() / "a.md", dest=Path("shared/a.md"))
+
+    env.add_work_vault_share(share)
+    after_add = config_file.read_text()
+    removed = env.remove_work_vault_share(Path("shared/a.md"))
+
+    assert '[[vault.work.shares]]\nsource = "~/a.md"\ndest = "shared/a.md"\n' in after_add
+    assert after_add.startswith(original)
+    assert removed == share
+    assert config_file.read_text().strip() == original.strip()
+
+
+def test_remove_an_unknown_work_vault_share(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config_file = tmp_path / ".env.toml"
+    config_file.write_text('[vault.work]\nroot = "~/notes"\n')
+    monkeypatch.setattr(env, "_ENV_TOML", config_file)
+
+    assert env.remove_work_vault_share(Path("nope.md")) is None

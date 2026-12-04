@@ -1,7 +1,10 @@
 import shutil
 import tomllib
+import typing as ty
 from dataclasses import dataclass, field
 from pathlib import Path
+
+import tomlkit
 
 # `.env.toml` does not exist until `require_env` copies the template, so the committed
 # template and `.git` have to stand in for it when we look for the root.
@@ -55,9 +58,21 @@ class WorkVaultCurrentProjectConfig:
 
 
 @dataclass
+class WorkVaultShare:
+    """A file that `share-to-relay` keeps a one-way copy of in the work vault."""
+
+    source: Path
+    dest: Path
+    """Relative to the work vault's root."""
+
+
+@dataclass
 class WorkVaultConfig:
     root: Path | None = None
     current_project: WorkVaultCurrentProjectConfig = field(default_factory=WorkVaultCurrentProjectConfig)
+    share_header: str = ""
+    """Put above each shared copy; empty means `share-to-relay`'s default."""
+    shares: list[WorkVaultShare] = field(default_factory=list)
 
 
 @dataclass
@@ -129,13 +144,65 @@ def load_env() -> EnvTomlConfig | None:
     )
 
     if work_vault_data := vault_data.get("work", {}):
-        config.vault.work = WorkVaultConfig(root=work_vault_data.get("root"))
+        config.vault.work = WorkVaultConfig(
+            root=_expand_user(work_vault_data.get("root")),
+            share_header=work_vault_data.get("share-header", ""),
+            shares=[
+                WorkVaultShare(source=Path(share["source"]).expanduser(), dest=Path(share["dest"]))
+                for share in work_vault_data.get("shares", [])
+            ],
+        )
         if current_project_data := work_vault_data.get("current-project", {}):
             personal, shared = (_expand_user(current_project_data.get(k)) for k in ("personal", "shared"))
             assert personal and shared
             config.vault.work.current_project = WorkVaultCurrentProjectConfig(personal, shared)
 
     return config
+
+
+def env_toml_path() -> Path:
+    return _ENV_TOML
+
+
+def _home_relative(path: Path) -> str:
+    """`~/x` for a path under the home directory, so the file stays readable and portable."""
+    return f"~/{path.relative_to(Path.home())}" if path.is_relative_to(Path.home()) else str(path)
+
+
+def _work_vault_table(doc: tomlkit.TOMLDocument) -> ty.Any:
+    try:
+        return doc["vault"]["work"]  # type: ignore[index]
+    except KeyError:
+        raise EnvironmentError(f"{_ENV_TOML} has no [vault.work] table; set its root first") from None
+
+
+def add_work_vault_share(share: WorkVaultShare) -> None:
+    """Edits `.env.toml` with tomlkit, which keeps its comments and layout."""
+    doc = tomlkit.parse(_ENV_TOML.read_text())
+    work = _work_vault_table(doc)
+    if "shares" not in work:
+        work["shares"] = tomlkit.aot()
+    entry = tomlkit.table()
+    entry["source"] = _home_relative(share.source)
+    entry["dest"] = str(share.dest)
+    work["shares"].append(entry)
+    _ENV_TOML.write_text(tomlkit.dumps(doc))
+
+
+def remove_work_vault_share(dest: Path) -> WorkVaultShare | None:
+    """Removes the share copied to `dest`, if there is one, and returns it."""
+    doc = tomlkit.parse(_ENV_TOML.read_text())
+    work = _work_vault_table(doc)
+    shares = work.get("shares", [])
+    for i, entry in enumerate(shares):
+        if Path(entry["dest"]) == dest:
+            removed = WorkVaultShare(source=Path(entry["source"]).expanduser(), dest=dest)
+            del shares[i]
+            if not shares:
+                del work["shares"]
+            _ENV_TOML.write_text(tomlkit.dumps(doc))
+            return removed
+    return None
 
 
 def require_env() -> EnvTomlConfig:
