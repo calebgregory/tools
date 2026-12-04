@@ -24,9 +24,9 @@ If the skill isn't installed, watch each file you changed instead, so that my co
   delivers it, and start a watcher if none runs, as the `brief` skill says.
 - without one: start a waiter for each file as the `watch-doc` skill says for your harness.
 
-Whether or not the skill is installed, I comment with lemonaid's review comments, threads kept in the
-file. Read them with `lemonaid comments list <path> --unanswered --self` and answer each in its thread
-with `lemonaid comments reply`; `lemonaid comments --help` has the rest.
+Whether or not the skill is installed, I comment with pith's review comments, threads kept in the file.
+Read them with `pith comments list <path> --unanswered --self` and answer each in its thread with
+`pith comments reply`; `pith comments --help` has the rest.
 
 ## turn my corrections into principles or know-how
 
@@ -58,5 +58,5 @@ Do the same for PR comments or Slack messages.  If you are working from a `lemon
 as part of model, e.g., `"🍋 (SleepRib, opus 5.5)"`.
 
 Two exceptions - don't add a `Co-Authored-By` trailer, or any other agent attribution, to my commit
-messages.  If you are responding to my comments in a document using `lemonaid comments`, you don't need to
+messages.  If you are responding to my comments in a document using `pith comments`, you don't need to
 name yourself; the display of the comment already tells me who you are.

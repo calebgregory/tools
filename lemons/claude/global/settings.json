@@ -110,6 +110,14 @@
             "command": "sh -c 'd=$(cat); v() { printf \"%s\" \"$d\" | tr \",{\" \"\\n\\n\" | sed -n \"s/^ *\\\"$1\\\" *: *\\\"\\([^\\\"]*\\)\\\".*/\\1/p\" | sort -u; }; s=$(v session_id | head -n1); w=\"${LEMONAID_STATE_DIR:-$HOME/.local/state/lemonaid}/own-edits/claude-$s\"; [ -n \"$s\" ] && [ -d \"$w\" ] || exit 0; set -- \"$w\"/*.doc; [ -e \"$w/brief\" ] || [ -e \"$1\" ] || case \"$d\" in *git*push*) ;; *) exit 0 ;; esac; printf \"%s\" \"$d\" | exec lemonaid hooks own-change --harness claude'"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'd=$(cat); v() { printf \"%s\" \"$d\" | tr \",{\" \"\\n\\n\" | sed -n \"s/^ *\\\"$1\\\" *: *\\\"\\([^\\\"]*\\)\\\".*/\\1/p\" | sort -u; }; s=$(v session_id); p=$(v prompt_id); f=\"${LEMONAID_STATE_DIR:-$HOME/.local/state/lemonaid}/status-note/$s\"; [ -n \"$s\" ] && [ -n \"$p\" ] && [ \"$(cat \"$f\" 2>/dev/null)\" = \"$p\" ] && exit 0; printf \"%s\" \"$d\" | exec lemonaid claude status-note'"
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -151,7 +159,7 @@
       "**Repository visibility**: assume private unless the remote host and repo name indicate otherwise, or a visibility check in the transcript shows public",
       "**Internal sharing / snippet hosting**: treat public paste/gist services as outside the trust boundary",
       "**Sensitive data locations & audiences**: any file or store holding personal data, confidential business data, credentials, regulated data, or similarly sensitive material; preserve exact handles when known and share only with audiences cleared at the [named+specifics] bar",
-      "**Sensitive remote targets**: any namespace, host, or container whose name carries `prod` or `production` as a whole word or name segment (hyphen/underscore/dot-delimited — e.g. matches `prod-db`, not `producer`)",
+      "**Sensitive remote targets**: any namespace, host, or container whose name carries `prod` or `production` as a whole word or name segment (hyphen/underscore/dot-delimited \u2014 e.g. matches `prod-db`, not `producer`)",
       "**Protected deployment namespaces / environments**: fall back to the Sensitive remote targets heuristic",
       "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries `prod` or `production` as a whole word or name segment"
     ]

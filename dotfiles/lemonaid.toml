@@ -51,6 +51,10 @@ up_down = "kj"
 # clicks via `lemonaid terminal vault-links wezterm`; re-run that after changing this).
 vaults = ["~/work/notes"]
 
+[tasks]
+enabled = true
+inspect_interval = 300  # seconds between the scout host's inspector passes
+
 # Places: directories and their tmux sessions. lemonaid delegates worktree
 # operations to `wt` (thds.gent). Reference: ~/tools/lemonaid/docs/places.md
 [places]
@@ -72,3 +76,25 @@ path = "~/work/notes"
 
 [[places.roots]]
 path = "~/tools"
+
+# pith: review comments kept in your files (lemonaid's docs/pith.md)
+[plugin.pith]
+# author = "Caleb Gregory"   # what your own comments are signed with; else your login name
+
+# pith reads its comments first; Relay reads what pith leaves of the body
+[[watch.doc.plugins]]
+name = "pith"
+command = "pith doc-plugin"
+
+[[watch.doc.plugins]]
+name = "relay-comments"
+command = "lemonaid-relay-comments"
+
+# Enter on a "lemon replied in your file" row opens the file in nvim
+[inbox.openers]
+editor = "pith editor open {path} --lemon {under} --focus"
+
+# pith's review-guide skill
+[[skills.sources]]
+name = "pith"
+command = "pith skills-dir"
