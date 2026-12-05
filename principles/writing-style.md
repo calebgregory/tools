@@ -67,6 +67,14 @@ group came from:
 """
 ```
 
+## Use the precise term, even when it is longer
+
+In a specialized context, name the thing you mean with its full domain term, not with the generic word inside it. "Config", "label", "source", "policy" and "key" each mean several things in a large system, and the reader has to work out which one you meant; the precise term ("retry policy", "partition key", the field's own name) says it outright. This holds for prose, for identifiers, and for the names of functions and variables. Prefer the longer, exact term whenever that is what is intended. Shortening it is a common habit of generated text, and it reads as vague to anyone who knows the domain.
+
+## Round numbers to the precision the reader needs
+
+In a report for readers who didn't do the work, round large counts and dollar amounts to what the reader needs to act on: 7.3M patients, about $8,900. Keep a number exact only when its exact value is the point: zero differences, a small count of exceptions, or a ratio such as 45 of 1,017. Exact figures belong in the working documents the report links to.
+
 ## Write each paragraph on one line in a document written for me to read
 
 In a scratch or temporary document written for me to read, such as a reading order or a review aid, write each paragraph and each bullet on a single line, and let my viewer wrap it. Text hard-wrapped at a fixed width looks mangled when the viewer wraps it again at a different width. This doesn't apply to files in a repository whose formatter wraps Markdown at a fixed width; follow that repository's convention there.

@@ -137,6 +137,27 @@ def _tables_of_whole_row_groups(chunk: _Chunk, row_group_size: int) -> ty.Iterat
 
 - For accumulating a summary or report across a loop, use a `@dataclass` with default field values rather than a plain dict or a NamedTuple constructed at the end. The dataclass makes the schema explicit and fields are directly mutable.
 
+## Group into a `defaultdict`, not with `setdefault`
+
+When a loop fills a dict of containers, make it a `collections.defaultdict` of that container and index
+it, rather than calling `setdefault` on a plain dict. The container's type is stated once, where the dict
+is made, and each write reads as plain indexing.
+
+```py
+# good:
+label_onto_path_onto_size: dict[str, dict[str, int]] = defaultdict(dict)
+for blob in blobs:
+    label_onto_path_onto_size[label_of(blob)][blob.path] = blob.size
+
+# bad:
+label_onto_path_onto_size: dict[str, dict[str, int]] = {}
+for blob in blobs:
+    label_onto_path_onto_size.setdefault(label_of(blob), {})[blob.path] = blob.size
+```
+
+Give `defaultdict` its factory: `defaultdict()` with none raises `KeyError` on the first missing key, like
+a plain dict.
+
 ## Imports
 
 - ALWAYS `import typing as ty`. Use `ty.` prefix for typing constructs (e.g., `ty.NamedTuple`, `ty.Callable`).

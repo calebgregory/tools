@@ -67,3 +67,43 @@ On macOS, `/tmp` is a symlink to `/private/tmp`, and nvim names a buffer by the 
 buffer opened as `/tmp/x/code.py` is named `/private/tmp/x/code.py`. Code that keys anything by a
 buffer's name (`nvim_buf_get_name`) won't match the path a test built from `/tmp`. Take the name from
 the buffer.
+
+## Write a Slack draft for pasting in Markdown, not Slack's API markup
+
+Slack's `<https://url|text>` links and `<@U123|name>` mentions render only in a message sent through the
+API. Pasted into Slack's message editor, they show as literal text. So a draft that Caleb will paste
+himself, or paste into an edit of an existing message, uses Markdown links (`[text](url)`, which the
+editor renders) and plain `@name` mentions. Keep the API markup for messages you post with the Slack
+tool. The Slack tool can post but not edit or delete a message, so updating a post in place is a paste
+by Caleb.
+
+## `git commit --fixup` without paths commits the whole index
+
+`git commit --fixup=<commit>` with no paths commits everything staged, not just the change you meant to
+fold. When Caleb has staged hunks as he read them, a fixup made this way sweeps his reviewed hunks into
+it. Name the paths (`git commit --fixup=<commit> -- <paths>`), one fixup per target commit, and check
+`git show --stat HEAD` before the rebase. If one went wrong, `git reset --soft HEAD~1` undoes it and
+leaves the index as it was.
+
+## Give `--force-with-lease` a full SHA, and brace it in zsh
+
+A lease names the commit you expect the remote branch to be at:
+`git push --force-with-lease=refs/heads/<branch>:<old> origin <new>:refs/heads/<branch>`. With a short SHA
+for `<old>`, git refused the push twice: it compares the lease with the remote ref, which it can't do from
+an abbreviation it has no object to expand against. Resolve both commits first (`O=$(git rev-parse
+<short>)`) and pass the full SHAs.
+
+In zsh, write the refspec as `"${N}:refs/heads/<branch>"`, not `"$N:refs/heads/..."`. zsh reads `:r` after
+a parameter name as its "remove extension" modifier, so `$N:refs` becomes the SHA followed by `efs/...`,
+and git reports `src refspec ... does not match any`. Braces end the parameter name before the colon.
+
+## Check a script's CLI through its own entry point
+
+argh builds a different command line depending on how you call it. `argh.dispatch_command(f)`, which a
+script's `if __name__ == "__main__"` usually calls, makes a keyword-only parameter without a default a
+positional argument; `ArghParser().set_default_command(f)` makes the same parameter an option (`--name`).
+Two reviewers on 2026-12-04 checked a particular command through the bare parser, concluded the
+documented positional form would fail, and were wrong. To check how a script parses, run its own
+`--help`, or call the same function the script calls with your argv; don't rebuild the parser another
+way.
+
