@@ -1,4 +1,4 @@
-# Lemonaid configuration. Reference: ~/tools/lemonaid/docs/config.md
+# Lemonaid configuration. Reference: ~/tools/lemonaid/main/docs/config.md
 # Symlinked to ~/.config/lemonaid/config.toml by bootstrap/symlink-dotfiles.sh
 
 [wezterm]
@@ -56,7 +56,7 @@ enabled = true
 inspect_interval = 300  # seconds between the scout host's inspector passes
 
 # Places: directories and their tmux sessions. lemonaid delegates worktree
-# operations to `wt` (thds.gent). Reference: ~/tools/lemonaid/docs/places.md
+# operations to `wt` (thds.gent). Reference: ~/tools/lemonaid/main/docs/places.md
 [places]
 protected_sessions = ["main", "tools"]
 
@@ -76,6 +76,15 @@ path = "~/work/notes"
 
 [[places.roots]]
 path = "~/tools"
+
+# lemonaid itself, a wt clone: a place per worktree, as in ds-monorepo-wt
+[[places.roots]]
+path = "~/tools/lemonaid"
+list = "git -C .bare worktree list --porcelain | grep '^worktree ' | sed 's/^worktree //' | grep -v '/\\.bare$'"
+path_of = "wt path {key}"
+create = "git -C .bare fetch -q upstream && wt co {key} upstream/main"  # never local main: it can carry cherry-picks
+destroy = "wt rm -f {key}"
+inspect = "wt status {dir}"
 
 # pith: review comments kept in your files (lemonaid's docs/pith.md)
 [plugin.pith]

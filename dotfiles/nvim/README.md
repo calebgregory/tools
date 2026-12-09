@@ -355,7 +355,7 @@ preview downloads the plugin's server binary. The page's fonts come from
 pith's nvim client draws review comments kept in a Python or Markdown file,
 the format lemons reply in, and writes them through pith's server. pith ships
 in lemonaid's package, and its
-[docs/pith.md](../../lemonaid/docs/pith.md#the-nvim-client) has the whole of
+[docs/pith.md](../../lemonaid/main/docs/pith.md#the-nvim-client) has the whole of
 it. [lsp](./lua/config/lsp.lua) asks `pith editor nvim-path` where it is,
 after startup, and turns it on only if `pith lsp` runs, which needs the `lsp`
 extra.
