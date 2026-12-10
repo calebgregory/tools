@@ -107,3 +107,6 @@ editor = "pith editor open {path} --lemon {under} --focus"
 [[skills.sources]]
 name = "pith"
 command = "pith skills-dir"
+
+[tmux-window]
+lemon_label = "{emoji}{name}"
