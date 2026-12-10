@@ -22,6 +22,7 @@ gitignored, so its files may not exist on a fresh clone; skip any that is missin
 @tools/messaging.md
 @tools/argh.md
 @tools/data-processing.md
+@tools/obsidian.md
 
 @craft/architectural-patterns.md
 @craft/code-style.md
