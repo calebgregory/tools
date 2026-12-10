@@ -9,6 +9,15 @@ children, and cleans it up, so the review is recorded where the project's other 
 reviewer you start yourself is invisible to your parent and outlives your work. This holds even when
 your brief says the work needs a review: read that as "ask your parent for one".
 
+## Start a reviewer in Codex
+
+Start every reviewer in Codex (`lemonaid lemon start ... --preset codex`), so a model other than the
+Claude author reads the work. Run `~/tools/scripts/codex-available` first: it sends Codex a one-word
+request and exits 1, with the reason, when Codex can't take the review (credits depleted, a usage
+window used up), and it warns when a window is nearly used up. Only then fall back to a Claude
+reviewer, and say so in the reviewer's brief and to Caleb. The fallback is for that one review; check
+again before the next one.
+
 ## Send fixes back to the reviewer before handing the work over
 
 When a reviewer (a person, or another agent you asked) finds problems and you fix them, send the fixes
@@ -23,3 +32,10 @@ Caleb stages hunks as he reads them, so a plain `git diff` shows only what he ha
 reviewer given it misses the rest. When you ask for a review of uncommitted work, name the commit the
 work starts from and ask for `git diff <base>` plus untracked files, and ask the reviewer not to touch
 the index, which is his record of what he has read.
+
+## Put a doc for Caleb beside your brief
+
+A doc you write for Caleb to read or comment on (a proposal, a QA list, a review guide, a design
+draft) goes in a folder beside your brief: `~/.lemons/brief/<brief-file-stem>/`. A parent that sets a
+child's Output-Doc uses the child's brief folder. Keep such docs out of `~/work/notes/ml-collab/big_chill/`,
+which is for pith development only.

@@ -109,4 +109,4 @@ name = "pith"
 command = "pith skills-dir"
 
 [tmux-window]
-lemon_label = "{emoji}{name}"
+lemon_label = "{emoji} {name}"
