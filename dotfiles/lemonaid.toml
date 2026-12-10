@@ -1,6 +1,11 @@
 # Lemonaid configuration. Reference: ~/tools/lemonaid/main/docs/config.md
 # Symlinked to ~/.config/lemonaid/config.toml by bootstrap/symlink-dotfiles.sh
 
+[docs]
+# The always-loaded docs: Claude Code loads them through ~/.claude/CLAUDE.md's import,
+# and lemonaid's Codex SessionStart hook injects them. Reference: lemonaid's docs/doc-delivery.md
+classic = "~/tools/lemons/_shared/global/index.md"
+
 [wezterm]
 # How to resolve pane from notification metadata
 # Options: "tty" (match TTY to pane), "metadata" (use workspace/pane_id from metadata)

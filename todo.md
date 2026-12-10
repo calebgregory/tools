@@ -52,8 +52,8 @@ such as its Slack connector workaround, belongs under `lemons/claude/`.
 
 | Shared source | Claude | Codex |
 |---|---|---|
-| Global instructions | Load through `~/.claude/CLAUDE.md` | Read from `~/.codex/AGENTS.md` |
-| `~/tools/principles/` | Symlink as `~/.claude/rules/` | Read every Markdown file at startup, respecting any path conditions |
+| Global instructions | Load through `~/.claude/CLAUDE.md` | Injected by lemonaid's SessionStart hook (`[docs] classic`) |
+| `~/tools/principles/` | Imported by `index.md` | Imported by `index.md` |
 | Global skills | Link individual folders into `~/.claude/skills/` | Link individual folders into `~/.agents/skills/` |
 | Project skills | Link individual folders into `<project>/.claude/skills/` | Link individual folders into `<project>/.agents/skills/` |
 | Project instructions and memory | Load the applicable shared project context | Load the same applicable shared project context |

@@ -33,8 +33,8 @@ subdirectory of [_shared](_shared/); each value names the project to configure.
 `[lemons.auto-memory-paths]` overrides the path used for Claude's auto-memory key.
 Existing `[claude]` mappings remain readable until the machine's config is migrated.
 
-Claude receives its global settings and instruction adapter, a link to principles
-as `~/.claude/rules`, and individual skill links directly into `~/.claude/skills`
+Claude receives its global settings and instruction adapter (whose `index.md` import
+brings in the principles), and individual skill links directly into `~/.claude/skills`
 and `<project>/.claude/skills`. The bootstrap links every file in a project adapter
 under [claude](claude/) (except `README.md` and `.gitignore`), plus the shared output
 styles, individually into the real project `.claude` directory. Project memory and

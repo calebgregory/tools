@@ -1,10 +1,10 @@
 # Shared agent context
 
+lemonaid's SessionStart hook gives you `~/tools/lemons/_shared/global/index.md` and
+the files it imports (`[docs] classic` in `~/tools/dotfiles/lemonaid.toml`).
+
 At the start of every session, before substantive task work:
 
-- Read `~/tools/lemons/_shared/global/index.md` and the files it imports.
-- Read every Markdown file under `~/tools/principles/`. Respect path conditions
-  in rule frontmatter when applying principles to particular files.
 - Walk from the home directory down to the working directory. Read existing
   `CLAUDE.md`, `CLAUDE.local.md`, `.claude/CLAUDE.md`, and Markdown files under
   `.claude/rules/`. More specific project guidance takes precedence. Load
