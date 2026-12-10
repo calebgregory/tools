@@ -51,5 +51,5 @@ the index, which is his record of what he has read.
 
 A doc you write for Caleb to read or comment on (a proposal, a QA list, a review guide, a design
 draft) goes in a folder beside your brief: `~/.lemons/brief/<brief-file-stem>/`. A parent that sets a
-child's Output-Doc uses the child's brief folder. Keep such docs out of `~/work/notes/ml-collab/big_chill/`,
-which is for pith development only.
+child's Output-Doc uses the child's brief folder. Keep such docs out of the work notes vault's pith
+development folder, which is for pith development only; `~/tools/docs/private/notes.md` names it.

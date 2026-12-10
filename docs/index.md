@@ -36,3 +36,4 @@ gitignored, so its files may not exist on a fresh clone; skip any that is missin
 @private/compute.md
 @private/mops.md
 @private/databricks.md
+@private/notes.md
