@@ -1,3 +1,9 @@
+---
+load-when:
+  - edit: '~/tools/principles/**'
+  - edit: '~/tools/lemons/_shared/global/know-how/for-lemons/**'
+  - edit: '~/tools/lemons/_shared/global/packages/**'
+---
 # Sensitivity
 
 What may go in a file committed to a public repo, such as `~/tools/principles/` or

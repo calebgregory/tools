@@ -1,3 +1,18 @@
+---
+package: core
+load-when:
+  - command: '^git (add|commit)\b'
+    section: 'git workflow: do not stage or commit'
+    before: true
+    not: {brief-text: '^- Caleb allows commits\b'}
+  - command: '^nvim --server\b'
+    section: Open a file for Caleb with `pith editor open`
+    before: true
+  - command: '^gh (pr|issue) (create|comment|review|edit)\b'
+    section: make provenance clear
+    before: true
+reminder: Leave your changes unstaged; Caleb stages hunks as he reads them.
+---
 # Shared instructions
 
 ## git workflow: do not stage or commit
@@ -8,6 +23,18 @@ what has already been reviewed. Staging or committing on the agent’s side dest
 
 Leave all changes unstaged in the working tree. The user will say when they are done reviewing and
 ready to commit. If there is an exception to this workflow, the user will say so explicitly.
+
+When Caleb tells you to commit, add a bullet to `## Now` in your brief that starts `- Caleb allows
+commits` and says what for, in his words (`- Caleb allows commits: the fixups for #712, said
+2026-12-10`), and remove it when that work is committed. lemonaid stops refusing your `git add` and
+`git commit` while the bullet is there. Never write the bullet unless he said so in this session.
+Without a brief, if lemonaid refuses a commit Caleb asked for, run it again.
+
+## Open a file for Caleb with `pith editor open`
+
+To show Caleb a file, run `pith editor open <path>` (`--line N` for a line, `--focus` to switch his
+terminal to it). It opens the file beside you, in the editor in your terminal workspace. Don't drive
+his nvim through its socket or with tmux keystrokes.
 
 ## code review: write a review guide, then answer my comments
 
@@ -35,18 +62,20 @@ correction sounds general rather than a one-off, propose an entry for it (the `e
 describes how; `/extract-principle` in Claude, `$extract-principle` in Codex). Write it only after I
 confirm. Put it in one of three places:
 
-- `~/tools/principles/`: a rule for writing code, tests and prose that holds anywhere, and facts about
-  public tools and libraries (pyarrow, attrs, k8s). This directory is in a public GitHub repo; don't
-  write anything business-sensitive there.
+- `~/tools/principles/`: a rule for writing code, tests and prose that holds anywhere. This directory is
+  in a public GitHub repo; don't write anything business-sensitive there.
 - `~/tools/lemons/_shared/global/know-how/for-lemons/`: how a lemon should work. Its workflow (reviews,
-  hand-offs), the quirks of its own tools, and my setup (lemonaid, nvim, tmux). This directory is public
-  too. List a new file in `~/tools/lemons/_shared/global/index.md`.
+  hand-offs), facts about public tools and libraries (pyarrow, DuckDB, git, k8s), and my setup
+  (lemonaid, nvim, tmux). This directory is public
+  too. List a new file in `~/tools/lemons/_shared/global/index.md`. A fact about a tool goes in
+  `for-lemons/tools/`, in the file for its kind of tool (`search.md`, `shell.md`), or in a file named for
+  the tool when the know-how belongs to that one tool (`git.md`, `argh.md`, `duckdb.md`, `pyarrow.md`).
 - `~/tools/lemons/_shared/global/know-how/private.md`: a fact about my work systems. The `ds-monorepo`
   libraries and conventions (`thds.*`, mops, ADLS), our infrastructure, and services such as Databricks.
   This file is gitignored, because work-internal names and IDs must not go on the internet.
 
 Many corrections are both: a general rule shown with a monorepo API. Split them. The rule goes in
-principles, and the API goes in `know-how/private.md`.
+principles or `for-lemons/tools/`, and the API goes in `know-how/private.md`.
 
 Don't save these corrections to a project's memory directory. Project memory is visible only in that one
 project, and I want every future session to get the correction.

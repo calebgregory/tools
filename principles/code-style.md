@@ -1,3 +1,9 @@
+---
+package: code
+load-when:
+  - edit: '*.py'
+reminder: "`import typing as ty`; return annotations everywhere; `ty.Final` on module constants; `_` on module-private names; `yield_` on generators."
+---
 # Coding best practices
 
 ## Avoid redundant information

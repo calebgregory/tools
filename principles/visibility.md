@@ -1,3 +1,6 @@
+---
+package: code
+---
 # Visibility
 
 ## Log destructive and state-changing actions

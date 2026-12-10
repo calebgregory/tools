@@ -1,3 +1,10 @@
+---
+package: core
+load-when:
+  - edit: '*plan*.md'
+  - create: '*.changelog.md'
+reminder: A plan states the current design; history goes in <name>.changelog.md beside it.
+---
 # Implementation plans
 
 ## The plan describes the current design; a changelog beside it holds the history

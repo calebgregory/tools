@@ -1,3 +1,10 @@
+---
+package: code
+load-when:
+  - command: '^(ruff|mypy|pyright|black)\b'
+    section: Run the project's tool, not the global one
+    before: true
+---
 # Development environment
 
 ## Run the project's tool, not the global one

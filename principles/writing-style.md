@@ -1,3 +1,10 @@
+---
+package: core
+load-when:
+  - edit: '*.md'
+  - command: '^gh pr (create|edit)\b'
+reminder: Reader-facing prose — lead with the point, active voice with the actor named, no contrastive pairs or setup/payoff openers.
+---
 # writing style
 
 Generally speaking, __respond in “Simple Technical English”, the ASD-STE100 standard.__

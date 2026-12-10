@@ -1,3 +1,8 @@
+---
+package: data
+load-when:
+  - prompt: '(?i)\b(parquet|pyarrow)\b'
+---
 # pyarrow and parquet
 
 ## Read one parquet file with `ParquetFile`, not `read_table`

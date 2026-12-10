@@ -37,7 +37,7 @@ launchctl bootout gui/$UID/local.share-to-relay && rm ~/Library/LaunchAgents/loc
 Keeps one-way copies of local files in the work vault, so coworkers can read them through Relay. Each copy starts with a header saying that edits to it are overwritten. The agent copies a file within about ten seconds of a save; launchd waits at least ten seconds between runs.
 
 ```sh
-share-to-relay add ~/tools/principles/duckdb.md ml-collab/lemons/me/duckdb.md   # dest is relative to [vault.work] root
+share-to-relay add ~/tools/lemons/_shared/global/know-how/for-lemons/tools/duckdb.md ml-collab/lemons/me/duckdb.md   # dest is relative to [vault.work] root
 share-to-relay list                                                              # each share, and whether its copy is current
 share-to-relay remove ml-collab/lemons/me/duckdb.md                              # --delete-copy also deletes it in Relay
 ```

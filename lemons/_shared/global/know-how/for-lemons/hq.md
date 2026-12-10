@@ -1,3 +1,16 @@
+---
+package-for:
+  - brief-text: '^docs-role: hq$'
+load-when:
+  - command: '^lemonaid (lemon start|place open)\b'
+    section: HQ doesn't implement
+    before: true
+    brief-text: '^docs-role: hq$'
+  - command: '^lemonaid lemon end\b'
+    section: Cleanup
+    before: true
+    brief-text: '^docs-role: hq$'
+---
 # HQ
 
 Rules for the lemon Caleb runs as his HQ: a pinned lemon that tracks the others and hands out work. lemonaid's

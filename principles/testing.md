@@ -1,3 +1,10 @@
+---
+package: code
+load-when:
+  - edit: 'test_*.py'
+  - create: 'test_*.py'
+reminder: No test classes; three sections split by blank lines; the call under test visible in the test; check a fix's test fails without it.
+---
 # Testing
 
 ## Tests must be isolated

@@ -1,3 +1,6 @@
+---
+package: data
+---
 # Performance
 
 ## Measure before claiming

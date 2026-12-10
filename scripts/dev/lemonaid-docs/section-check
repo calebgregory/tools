@@ -1,0 +1,73 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pyyaml"]
+# ///
+"""List every `load-when` trigger under lemonaid's `[docs] roots` whose `section` names no heading.
+
+lemonaid delivers nothing for such a trigger and only logs a warning when it matches, so a misspelled
+section silently stops a rule reaching lemons. Headings match ignoring case, outside fenced code, as
+lemonaid matches them. Exits 1 if any section is missing or any frontmatter fails to parse.
+"""
+
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+import yaml
+
+_CONFIG = Path("~/.config/lemonaid/config.toml").expanduser()
+_HEADING = re.compile(r"(#{1,6})\s+(.*?)\s*#*\s*$")
+_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
+
+
+def _yield_docs(roots: list[str]):
+    for root in roots:
+        path = Path(root).expanduser()
+        yield from [path] if path.is_file() else sorted(path.rglob("*.md"))
+
+
+def _split(text: str) -> tuple[dict, str]:
+    if not text.startswith("---\n"):
+        return {}, text
+    end = text.index("\n---\n", 4)
+    return yaml.safe_load(text[4:end]) or {}, text[end + 5 :]
+
+
+def _headings(body: str) -> set[str]:
+    found, fence = set(), ""
+    for line in body.split("\n"):
+        if fence:
+            if line.strip().startswith(fence):
+                fence = ""
+            continue
+        if opened := _FENCE.match(line):
+            fence = opened.group(1)
+        elif heading := _HEADING.fullmatch(line):
+            found.add(heading.group(2).casefold())
+    return found
+
+
+def main() -> int:
+    roots = tomllib.loads(_CONFIG.read_text()).get("docs", {}).get("roots", [])
+    problems = 0
+    for doc in _yield_docs(roots):
+        try:
+            front, body = _split(doc.read_text())
+        except (ValueError, yaml.YAMLError) as e:
+            print(f"{doc}: frontmatter: {e}")
+            problems += 1
+            continue
+        headings = _headings(body)
+        for trigger in front.get("load-when") or []:
+            section = trigger.get("section")
+            if section and section.casefold() not in headings:
+                print(f"{doc}: no heading {section!r}")
+                problems += 1
+    print(f"{problems} problem(s)" if problems else "every section names a heading")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

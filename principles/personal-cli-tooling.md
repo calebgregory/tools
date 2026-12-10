@@ -1,3 +1,8 @@
+---
+load-when:
+  - create: '~/tools/*/pyproject.toml'
+  - prompt: '(?i)\b(new|scaffold)\b.*\b(cli|tool)\b'
+---
 # Personal CLI tooling conventions
 
 Defaults for personal Python CLI tools (typically under `~/tools/<name>/`):

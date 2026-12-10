@@ -1,3 +1,9 @@
+---
+package: data
+load-when:
+  - prompt: '(?i)duckdb'
+  - command: '\bduckdb\b'
+---
 # DuckDB
 
 ## A `CREATE VIEW` can't take a bound parameter

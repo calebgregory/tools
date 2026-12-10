@@ -1,3 +1,17 @@
+---
+package: briefed
+load-when:
+  - command: '^lemonaid (lemon start|place open)\b'
+    section: A child lemon asks its parent for a reviewer
+    before: true
+    not: {brief-text: '^docs-role: hq$'}
+  - command: '^lemonaid (lemon start|place open)\b.*review'
+    section: Start a reviewer in Codex
+    before: true
+  - command: '^lemonaid (lemon start|place open)\b.*review'
+    section: Point a reviewer at the base commit, not at `git diff`
+    before: true
+---
 # Review
 
 ## A child lemon asks its parent for a reviewer

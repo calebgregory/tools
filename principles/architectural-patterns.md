@@ -1,3 +1,6 @@
+---
+package: code
+---
 # Architectural patterns
 
 ## Prefer reference over restatement
