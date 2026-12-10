@@ -1,6 +1,6 @@
 # Shared agent context
 
-lemonaid's SessionStart hook gives you `~/tools/lemons/_shared/global/index.md` and
+lemonaid's SessionStart hook gives you `~/tools/docs/index.md` and
 the files it imports (`[docs] classic` in `~/tools/dotfiles/lemonaid.toml`).
 
 At the start of every session, before substantive task work:

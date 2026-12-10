@@ -4,16 +4,11 @@
 [docs]
 # The always-loaded docs: Claude Code loads them through ~/.claude/CLAUDE.md's import,
 # and lemonaid's Codex SessionStart hook injects them. Reference: lemonaid's docs/doc-delivery.md
-classic = "~/tools/lemons/_shared/global/index.md"
+classic = "~/tools/docs/index.md"
 # Docs whose frontmatter declares packages and triggers. mode stays classic: until a lemon runs in
 # packages, lemonaid only logs what each would get (~/.local/state/lemonaid/doc-deliveries.jsonl).
 # Check sections after editing frontmatter: ~/tools/scripts/dev/lemonaid-docs/section-check
-roots = [
-  "~/tools/lemons/_shared/global/instructions.md",
-  "~/tools/lemons/_shared/global/know-how",
-  "~/tools/lemons/_shared/global/packages",
-  "~/tools/principles",
-]
+roots = ["~/tools/docs"]
 
 [wezterm]
 # How to resolve pane from notification metadata

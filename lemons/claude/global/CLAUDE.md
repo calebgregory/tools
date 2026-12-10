@@ -1,6 +1,6 @@
 # Claude instructions
 
-@~/tools/lemons/_shared/global/index.md
+@~/tools/docs/index.md
 
 ## Slack MCP connector availability
 

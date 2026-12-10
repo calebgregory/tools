@@ -1,13 +1,12 @@
 ---
 load-when:
-  - edit: '~/tools/principles/**'
-  - edit: '~/tools/lemons/_shared/global/know-how/for-lemons/**'
-  - edit: '~/tools/lemons/_shared/global/packages/**'
+  - edit: '~/tools/**'
+  - create: '~/tools/**'
 ---
 # Sensitivity
 
-What may go in a file committed to a public repo, such as `~/tools/principles/` or
-`know-how/for-lemons/`.
+What may go in a file committed to a public repo: anything in `~/tools` (its code and docstrings as well
+as `docs/`) but `docs/private/`, and the lemonaid repo under it.
 
 ## The name `ds-monorepo` may appear in public files
 
@@ -17,7 +16,7 @@ about. The name tells an adversary nothing of use. The repo's contents are prote
 authentication, which we trust to stay secure, so knowing the name gives no access to them.
 
 This covers the name only. Facts about what is inside the repo (its libraries' APIs, its
-infrastructure, hosts, resource IDs) still go in `know-how/private.md`, which is gitignored.
+infrastructure, hosts, resource IDs) still go in `~/tools/docs/private/`, which is gitignored.
 
 ## Package names: published ones may appear, unpublished ones may not
 
@@ -28,5 +27,5 @@ invites dependency confusion: someone registers it on PyPI, and an install that 
 their package. When you can't tell whether a package is published, treat it as unpublished.
 
 Know-how about using any of these libraries, published or not (how to run `mops` on k8s, which
-`thds.adls` helper to call), still goes in `know-how/private.md`. How we use a library says more about
+`thds.adls` helper to call), still goes in `~/tools/docs/private/`. How we use a library says more about
 our systems than the library's public docs do, so keep it private regardless.

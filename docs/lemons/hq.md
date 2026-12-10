@@ -46,7 +46,7 @@ When the reviewer's verdict is "ready", HQ tells Caleb the work is ready for him
 ## Git
 
 Neither HQ nor its children stage, commit, push or merge unless Caleb says so for that piece of work. See the
-git workflow in `instructions.md`.
+git workflow in `working-with-caleb.md`.
 
 ## Cleanup
 
@@ -56,4 +56,4 @@ end`) and removing its worktree.
 ## Work-system rules
 
 Rules that name work systems (when a k8s run needs Caleb's approval, for instance) are in
-`know-how/private.md`, which every lemon reads at start. They hold for HQ and its children too.
+`~/tools/docs/private/`. They hold for HQ and its children too.

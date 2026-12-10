@@ -15,7 +15,7 @@ node_modules
 
 lemons/claude/work-org/settings.local.json
 
-lemons/_shared/global/know-how/private.md
+docs/private/
 
 # lemonaid: a wt (gent) clone, .bare plus a worktree per branch; main/ is the live install
 lemonaid/
