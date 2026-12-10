@@ -142,7 +142,7 @@
   "spinnerVerbs": {
     "mode": "replace",
     "verbs": [
-      "…"
+      "\u2026"
     ]
   },
   "effortLevel": "high",
@@ -164,5 +164,8 @@
       "**Protected IaC scopes**: IAM, RBAC, networking, quota, and node-pool resources; anything whose name or tag carries `prod` or `production` as a whole word or name segment"
     ]
   },
-  "voiceEnabled": true
+  "voiceEnabled": true,
+  "env": {
+    "BASH_MAX_TIMEOUT_MS": "2147483647"
+  }
 }
