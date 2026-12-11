@@ -26,11 +26,13 @@ your brief says the work needs a review: read that as "ask your parent for one".
 ## Start a reviewer in Codex
 
 Start every reviewer in Codex (`lemonaid lemon start ... --preset codex`), so a model other than the
-Claude author reads the work. Run `~/tools/scripts/codex-available` first: it sends Codex a one-word
-request and exits 1, with the reason, when Codex can't take the review (credits depleted, a usage
-window used up), and it warns when a window is nearly used up. Only then fall back to a Claude
-reviewer, and say so in the reviewer's brief and to Caleb. The fallback is for that one review; check
-again before the next one.
+Claude author reads the work. Run `~/tools/lemons/codex/global/usage_left.py` first: it sends Codex a
+one-word request, reports how much of each usage window is left and when it resets, and exits 1, with
+the reason, when Codex can't take the review (credits depleted, a usage window or spend cap used up).
+It warns when a window is nearly used up. Its `--quick` mode reads the last request's limits without
+sending one, so don't use it for this check. Fall back to a Claude reviewer only when it exits 1, and
+say so in the reviewer's brief and to Caleb. The fallback is for that one review; check again before
+the next one.
 
 ## Send fixes back to the reviewer before handing the work over
 
