@@ -4,14 +4,11 @@
 
 ;; Define package repositories
 (require 'package)
+;; GNU ELPA is in the list already. org ships with emacs, so it needs no archive.
 (add-to-list 'package-archives
-             '("tromey" . "http://tromey.com/elpa/") t)
+             '("melpa" . "https://melpa.org/packages/") t)
 (add-to-list 'package-archives
-             '("melpa" . "http://melpa.milkbox.net/packages/") t)
-(add-to-list 'package-archives
-             '("melpa-stable" . "http://stable.melpa.org/packages/") t)
-(add-to-list 'package-archives
-             '("org" . "https://orgmode.org/elpa/") t)
+             '("melpa-stable" . "https://stable.melpa.org/packages/") t)
 
 (add-to-list 'package-pinned-packages '(cider . "melpa-stable") t)
 (add-to-list 'package-pinned-packages '(magit . "melpa-stable") t)
@@ -80,6 +77,9 @@
     ;; git integration
     magit
 
+    ;; vim keys; set up in customizations/setup-evil.el
+    evil
+
     ;; org-mode, https://orgmode.org/
     org))
 
@@ -135,6 +135,12 @@
 
 ;; These customizations make editing a bit nicer.
 (load "editing.el")
+
+;; vim keys, with nvim's leader
+(load "setup-evil.el")
+
+;; review comments kept in the file, from lemonaid's pith
+(load "setup-pith.el")
 
 ;; Hard-to-categorize customizations
 (load "misc.el")

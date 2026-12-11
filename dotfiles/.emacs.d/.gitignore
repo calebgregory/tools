@@ -7,3 +7,5 @@ projectile-bookmarks.eld
 .smex-items
 cider-history
 transient
+pith/
+projectile-frecency.eld
