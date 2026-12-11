@@ -1,9 +1,6 @@
 [submodule "confident-confidant"]
 	path = confident-confidant
 	url = git@github.com:calebgregory/confident-confidant.git
-[submodule "dotfiles/.emacs.d"]
-	path = dotfiles/.emacs.d
-	url = git@github.com:calebgregory/config.emacs.d.git
 [submodule "basedpyright"]
 	path = basedpyright
 	url = git@github.com:calebgregory/basedpyright.git
