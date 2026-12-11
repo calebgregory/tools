@@ -3,6 +3,9 @@ package: code
 load-when:
   - edit: 'test_*.py'
   - create: 'test_*.py'
+  - command: '^(emacs|nvim)\b.*(--batch|--headless)'
+    section: Bound every headless test run, and leave none behind
+    before: true
 reminder: No test classes; three sections split by blank lines; the call under test visible in the test; check a fix's test fails without it.
 ---
 # Testing
@@ -111,3 +114,11 @@ never noticed the file changing. The test opens such a buffer, changes the file,
 edit to be refused. Deleting the fix's line, the one that records a baseline at open, still passes
 the test: the comparison now sees no baseline against an existing file and calls that a change.
 Restoring the old rule as well, so that no baseline counts as unchanged, makes the test fail.
+
+## Bound every headless test run, and leave none behind
+
+Run every headless test run (`emacs --batch` with ERT, `nvim --headless`, a test server, a browser) under a timeout, so a test caught in an infinite loop ends the run with an error instead of spinning. Pick a limit a few times longer than a passing run takes. The timeout must kill the whole process group, not just the process you started: a launcher can be a wrapper that runs the real program as its child (mise's `emacs` is a `/bin/sh` script that runs Emacs.app), and killing the wrapper leaves the program running with no parent. GNU `timeout` (`gtimeout` on macOS without coreutils' unprefixed names) signals the group by default, unless given `--foreground`. Python's `subprocess.run(..., timeout=...)` kills only the direct child, so start the run with `start_new_session=True` and end it with `os.killpg` on timeout and on any early exit. A run started in the background is yours to end: before your turn ends, wait for it or kill it, then check with `ps` that none of your runs are left.
+
+On 2026-12-10, six ERT runs for marj's Emacs client (then called pith) outlived the lemon's turn, were left with no parent, and each spun a core at 95% for four and a half hours until Caleb heard his fan. One test looped forever. The runs had timeouts, but each killed only mise's wrapper script, so Emacs went on spinning.
+
+For nvim, also see "End a headless nvim script on every path" in [`lemons/marj-dev.md`](../lemons/marj-dev.md): a script that raises before its `qa!` waits for input forever.

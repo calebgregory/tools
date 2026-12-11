@@ -139,8 +139,8 @@
 ;; vim keys, with nvim's leader
 (load "setup-evil.el")
 
-;; review comments kept in the file, from lemonaid's pith
-(load "setup-pith.el")
+;; review comments kept in the file, from marj
+(load "setup-marj.el")
 
 ;; Hard-to-categorize customizations
 (load "misc.el")

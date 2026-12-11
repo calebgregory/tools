@@ -1,5 +1,5 @@
 ---
-package: [pith-dev, obsidian-dev]
+package: [marj-dev, obsidian-dev]
 load-when:
   - edit: '*obsidian*/**/*.ts'
   - create: '*obsidian*/**/*.ts'

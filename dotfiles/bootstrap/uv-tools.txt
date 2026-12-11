@@ -11,7 +11,9 @@
 # lemonaid is a wt clone, not part of this repo: first
 #   cd ~/tools && wt clone git@github.com:calebgregory/lemonaid.git
 #   git -C lemonaid/.bare remote add upstream git@github.com:petergaultney/lemonaid.git
--e ~/tools/lemonaid/main[lsp,slack]  # lemonaid, lma, pith, tmux/claude statuslines
+-e ~/tools/lemonaid/main[slack]  # lemonaid, lma, tmux/claude statuslines
+# marj is a wt clone too: cd ~/tools && wt clone git@github.com:calebgregory/marj.git
+-e ~/tools/marj/main  # marj: review comments, its server and editor clients
 # md-chat  - source is gone from ~/tools/md-chat and was never committed;
 #            the installed tool is broken.  Restore from a backup to revive.
 -e ~/tools/pr-respond

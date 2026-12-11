@@ -24,7 +24,7 @@ Then put it in the folder for what it is about:
 | Folder | Holds | Public? |
 |---|---|---|
 | `craft/` | rules for making things that hold anywhere: code, tests, prose, plans | yes |
-| `lemons/` | how a lemon works with Caleb and with other lemons: his rules for working with him, the lemon system (lemonaid, briefs, reviews, HQ, pith), his conventions | yes |
+| `lemons/` | how a lemon works with Caleb and with other lemons: his rules for working with him, the lemon system (lemonaid, briefs, reviews, HQ, marj), his conventions | yes |
 | `tools/` | facts about public tools and libraries, one file per kind of tool (`search.md`, `shell.md`, `data-processing.md`), or per tool when the know-how belongs to one tool (`git.md`, `argh.md`) | yes |
 | `private/` | facts about Caleb's work systems, one file per topic: the ds-monorepo libraries and conventions, mops and k8s, compute on pods, Databricks | no: gitignored |
 

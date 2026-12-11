@@ -1,17 +1,34 @@
 ---
-package: pith-dev
+package: marj-dev
 load-when:
-  - edit: '**/src/pith/**/*.lua'
+  - edit: '~/tools/marj/main/**'
+    section: Worktrees and branches
+    before: true
+  - command: '^(wt co|git (checkout|switch) -[bc])\b'
+    section: Worktrees and branches
+    before: true
+    cwd: '~/tools/marj/**'
+  - edit: '**/src/marj/**/*.lua'
     section: 'A selection''s range: check it against a yank'
-  - edit: '**/tests/pith/**/*.lua'
+  - edit: '**/tests/marj/**/*.lua'
     section: Compare nvim buffer names, not the paths you opened
   - command: '^nvim\b.*--headless'
     section: End a headless nvim script on every path
     before: true
 ---
-# pith development
+# marj development
 
-Writing and testing pith's nvim client.
+Working on marj (`calebgregory/marj`, formerly pith), and writing and testing its nvim client.
+
+## Worktrees and branches
+
+`~/tools/marj` is a wt (gent) clone of `calebgregory/marj`: `.bare` holds the repository, and each
+worktree is a directory beside it. `~/tools/marj/main` is the checkout the installed `marj` runs
+from (an editable `uv tool` install). Never switch branches or edit there: develop in a worktree of
+your own, `~/tools/marj/<branch>`, made by `lemonaid place open <branch>` with the root
+`~/tools/marj`, or by hand with `git -C ~/tools/marj/.bare fetch origin && wt co <branch>
+origin/main` from `~/tools/marj`. Remove it with `wt rm <branch>` once its work is merged. There
+is no fork: `origin` is `calebgregory/marj` itself.
 
 ## A selection's range: check it against a yank
 
@@ -21,8 +38,8 @@ character (`$`, or an empty line) includes that line's break. With exclusive, a 
 on column 1 of a later line includes the previous line's break, and a single position on an empty
 line selects that line's break. With `old`, whether a yank keeps the break depends on where the
 selection starts. Code that turns a selection into a range should compare its text with what `y`
-takes, across these modes and around empty lines. pith's nvim client does this in
-`src/pith/lsp/nvim/lua/pith/selection.lua` (in the lemonaid repo), and its test compares against yanks.
+takes, across these modes and around empty lines. marj's nvim client does this in
+`src/marj/lsp/nvim/lua/marj/selection.lua`, and its test compares against yanks.
 
 ## End a headless nvim script on every path
 

@@ -133,17 +133,17 @@ hl("CriticFocus",         { bg = c.match_cur })
 hl("CriticComment",       { fg = c.red, italic = true })
 hl("CriticAuthor",        { fg = c.fg_bright, bold = true })  -- a Relay comment's author, in the panel
 hl("CriticDelimiter",     { fg = c.line_nr })
--- Review comments kept in the file (pith's nvim client, lua/pith), in the same
+-- Review comments kept in the file (marj's nvim client, lua/marj), in the same
 -- washes as CriticMarkup's, so a comment reads the same in code and in a vault doc.
-hl("PithAnchor",           { bg = c.match })
-hl("PithSpan",             { bg = c.match })
-hl("PithFocus",            { bg = c.match_cur })
-hl("PithSign",             { fg = c.red })
-hl("PithHint",             { fg = c.red, italic = true })
-hl("PithAuthor",           { fg = c.fg_bright, bold = true })
-hl("PithTime",             { fg = c.line_nr })
-hl("PithQuote",            { fg = c.gray, italic = true })
-hl("PithResolved",         { fg = c.line_nr })
+hl("MarjAnchor",           { bg = c.match })
+hl("MarjSpan",             { bg = c.match })
+hl("MarjFocus",            { bg = c.match_cur })
+hl("MarjSign",             { fg = c.red })
+hl("MarjHint",             { fg = c.red, italic = true })
+hl("MarjAuthor",           { fg = c.fg_bright, bold = true })
+hl("MarjTime",             { fg = c.line_nr })
+hl("MarjQuote",            { fg = c.gray, italic = true })
+hl("MarjResolved",         { fg = c.line_nr })
 
 -- ── Diff ──────────────────────────────────────────────────────────────
 -- Three different things ask for colors here.  The `diff*` groups color a patch

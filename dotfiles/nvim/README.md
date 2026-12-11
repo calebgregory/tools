@@ -352,13 +352,12 @@ preview downloads the plugin's server binary. The page's fonts come from
 
 ### Review comments
 
-pith's nvim client draws review comments kept in a Python or Markdown file,
-the format lemons reply in, and writes them through pith's server. pith ships
-in lemonaid's package, and its
-[docs/pith.md](../../lemonaid/main/docs/pith.md#the-nvim-client) has the whole of
-it. [lsp](./lua/config/lsp.lua) asks `pith editor nvim-path` where it is,
-after startup, and turns it on only if `pith lsp` runs, which needs the `lsp`
-extra.
+marj's nvim client draws review comments kept in a Python or Markdown file,
+the format lemons reply in, and writes them through marj's server. marj lives
+in its own repository, `~/tools/marj`, and its
+[docs/marj.md](../../marj/main/docs/marj.md#the-nvim-client) has the whole of
+it. [lsp](./lua/config/lsp.lua) asks `marj editor nvim-path` where it is,
+after startup, and turns it on only if `marj lsp` runs.
 
 | Key | Does |
 |---|---|
@@ -374,12 +373,12 @@ extra.
 
 A lemon's reply is unread until you read it in the panel: `●` by its thread's anchor,
 and beside the comment in the panel. A line at the bottom counts what you haven't read
-in the file, with `pith` yellow while anything is. `pith lsp` starts with nvim, so a lemon can open a file
+in the file, with `marj` yellow while anything is. `marj lsp` starts with nvim, so a lemon can open a file
 here before you have opened one yourself.
 
 critic.lua's CriticMarkup and Relay comments have keys of their own,
 `<leader>rc` and `<leader>rp`, so both kinds of comment work in any markdown
-buffer. `:PithMarkers` shows the hidden markers, and `:PithDrafts` lists
+buffer. `:MarjMarkers` shows the hidden markers, and `:MarjDrafts` lists
 comments the server never confirmed.
 
 ### Multiple cursors

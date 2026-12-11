@@ -95,14 +95,22 @@ create = "git -C .bare fetch -q upstream && wt co {key} upstream/main"  # never 
 destroy = "wt rm -f {key}"
 inspect = "wt status {dir}"
 
-# pith: review comments kept in your files (lemonaid's docs/pith.md)
-[plugin.pith]
-# author = "Caleb Gregory"   # what your own comments are signed with; else your login name
+# marj, a wt clone of calebgregory/marj with no fork: a place per worktree
+[[places.roots]]
+path = "~/tools/marj"
+list = "git -C .bare worktree list --porcelain | grep '^worktree ' | sed 's/^worktree //' | grep -v '/\\.bare$'"
+path_of = "wt path {key}"
+create = "git -C .bare fetch -q origin && wt co {key} origin/main"
+destroy = "wt rm -f {key}"
+inspect = "wt status {dir}"
 
-# pith reads its comments first; Relay reads what pith leaves of the body
+# marj: review comments kept in your files (~/tools/marj/main/README.md). It reads its own
+# settings from ~/.config/marj/config.toml.
+# marj reads its comments first; Relay reads what marj leaves of the body. The entry keeps
+# pith's name, under which watchers remember the comments they have reported.
 [[watch.doc.plugins]]
 name = "pith"
-command = "pith doc-plugin"
+command = "marj doc-plugin"
 
 [[watch.doc.plugins]]
 name = "relay-comments"
@@ -110,12 +118,12 @@ command = "lemonaid-relay-comments"
 
 # Enter on a "lemon replied in your file" row opens the file in nvim
 [inbox.openers]
-editor = "pith editor open {path} --lemon {under} --focus"
+editor = "marj editor open {path} --lemon {under} --focus"
 
-# pith's review-guide skill
+# marj's review-guide skill
 [[skills.sources]]
-name = "pith"
-command = "pith skills-dir"
+name = "marj"
+command = "marj skills-dir"
 
 [tmux-window]
 lemon_label = "{emoji} {name}"

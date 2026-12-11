@@ -12,7 +12,7 @@ gitignored, so its files may not exist on a fresh clone; skip any that is missin
 @lemons/briefs.md
 @lemons/hq.md
 @lemons/lemonaid.md
-@lemons/pith-dev.md
+@lemons/marj-dev.md
 @lemons/personal-cli-tooling.md
 
 @tools/search.md
