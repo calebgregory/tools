@@ -1,7 +1,7 @@
 # Agent context
 
 [Shared instructions and workflows](_shared/) serve Claude and Codex. General
-coding and writing guidance lives in [principles](../principles/). Harness-specific
+coding and writing guidance lives in [docs/craft](../docs/craft/). Harness-specific
 configuration and startup adapters live in [claude](claude/) and [codex](codex/), and our
 additions to lemonaid, such as overlays on its packaged skills, in [lemonaid](lemonaid/).
 
@@ -31,11 +31,10 @@ dependencies (the repository's `tools` package and its `thds` libraries) into
 Configure `[lemons.project-targets]` in `~/tools/.env.toml`. Each key names a
 subdirectory of [_shared](_shared/); each value names the project to configure.
 `[lemons.auto-memory-paths]` overrides the path used for Claude's auto-memory key.
-Existing `[claude]` mappings remain readable until the machine's config is migrated.
 
-Claude receives its global settings and instruction adapter (whose `index.md` import
-brings in the principles), and individual skill links directly into `~/.claude/skills`
-and `<project>/.claude/skills`. The bootstrap links every file in a project adapter
+Claude receives its global settings and instruction adapter (whose import of
+[docs/index.md](../docs/index.md) brings in the docs), and individual skill links
+directly into `~/.claude/skills` and `<project>/.claude/skills`. The bootstrap links every file in a project adapter
 under [claude](claude/) (except `README.md` and `.gitignore`), plus the shared output
 styles, individually into the real project `.claude` directory. Project memory and
 Claude's automatic memory directory link to the shared project memory.
@@ -54,8 +53,8 @@ Codex receives its [startup adapter](codex/AGENTS.md), global skill links under
 `~/.agents/skills`, project skill links under `<project>/.agents/skills`, and a
 link to the project's adapter under [codex](codex/) as `<project>/AGENTS.md`.
 Codex reads `AGENTS.md` only from the project root, not from a hidden directory,
-so the link is visible there (including in an Obsidian vault). The global adapter
-reads the shared instructions and principles at startup; the project adapter names
+so the link is visible there (including in an Obsidian vault). lemonaid's SessionStart
+hook gives Codex [docs/index.md](../docs/index.md); the project adapter names
 the shared project files to read. Restart sessions after installing to verify the
 new context.
 
@@ -101,7 +100,13 @@ gitignored leftovers, and the links an earlier bootstrap wrote point into it.
    `~/work/notes/personal-work/.claude`, and `~/.claude/skills` if it is a link.
    Keep anything inside them that is not a link into `~/tools`, such as `.trash`
    and `synced`, and put it back after the bootstrap runs.
-3. Run both bootstraps, then `lemonaid skills install` to restore the per-machine
+3. In `~/tools/.env.toml`, rename `[claude.project-targets]` and
+   `[claude.auto-memory-paths]` to `[lemons.project-targets]` and
+   `[lemons.auto-memory-paths]`. The bootstraps read only the `[lemons]` tables.
+4. Remove `~/.claude/rules` if it is a link. The docs now load through
+   [docs/index.md](../docs/index.md), and Claude Code loads a `rules` folder in
+   every docs mode.
+5. Run both bootstraps, then `lemonaid skills install` to restore the per-machine
    skill links.
 
 Add shared skills in their global or project scope, then rerun the appropriate

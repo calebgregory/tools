@@ -1,4 +1,4 @@
-"""Links for Claude Code: global adapter, rules, skills, project adapters, and shared memory."""
+"""Links for Claude Code: global adapter, skills, project adapters, and shared memory."""
 
 import os
 from pathlib import Path
@@ -23,7 +23,7 @@ def _global_links(claude_home: Path) -> list[Link]:
     return [
         *(
             Link(adapter / name, claude_home / name)
-            for name in ("CLAUDE.md", "settings.json", "settings.local.json", "rules")
+            for name in ("CLAUDE.md", "settings.json", "settings.local.json")
             if (adapter / name).exists()
         ),
         *links.skill_links(links.SHARED_DIR / "global" / "skills", claude_home / "skills"),

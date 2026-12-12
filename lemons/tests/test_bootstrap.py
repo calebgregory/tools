@@ -28,7 +28,6 @@ def managed_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """
     repository = tmp_path / "repository"
     lemons = repository / "lemons"
-    _write(repository / "principles/testing.md", "# Testing")
     _write_skill(lemons / "_shared/global/skills/extract-principle")
     _write_skill(lemons / "_shared/vault-main/skills/tidy")
     _write(lemons / "_shared/vault-main/output-styles/task-manager.md", "vault style")
@@ -38,7 +37,6 @@ def managed_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     _write(lemons / "claude/global/CLAUDE.md", "@shared instructions")
     _write(lemons / "claude/global/settings.json", "{}")
     _write(lemons / "claude/global/README.md", "not installed")
-    (lemons / "claude/global/rules").symlink_to(Path("../../../principles"))
     _write(lemons / "claude/vault-main/settings.json", "{}")
     _write(lemons / "claude/work-org/CLAUDE.md", "@shared project instructions")
     _write(lemons / "claude/work-org/agents/apply-update.md", "agent")
@@ -71,7 +69,6 @@ def test_claude_installs_shared_context_and_memory(managed_home: Path) -> None:
     bootstrap.bootstrap("claude")
     bootstrap.bootstrap("claude")
 
-    assert (managed_home / ".claude/rules").resolve() == links.LEMONS_DIR.parent / "principles"
     assert (managed_home / ".claude/skills/extract-principle").resolve() == (
         links.SHARED_DIR / "global/skills/extract-principle"
     )

@@ -112,7 +112,7 @@ def load_env() -> EnvTomlConfig | None:
     config = EnvTomlConfig()
     config.computer_name = data.get("computer_name", "")
 
-    lemons_data = data.get("lemons", data.get("claude", {}))
+    lemons_data = data.get("lemons", {})
     config.lemons = LemonsConfig(
         project_targets={
             project_name: target
