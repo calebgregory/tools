@@ -29,6 +29,9 @@ ln -s ~/tools/dotfiles/mise.toml ~/.config/mise/config.toml
 mkdir -p ~/.config/lemonaid/
 ln -s ~/tools/dotfiles/lemonaid.toml ~/.config/lemonaid/config.toml
 
+mkdir -p ~/.config/marj/
+ln -s ~/tools/dotfiles/marj.toml ~/.config/marj/config.toml
+
 mkdir -p ~/.config/yazi/
 ln -s ~/tools/dotfiles/yazi.toml ~/.config/yazi/yazi.toml
 
