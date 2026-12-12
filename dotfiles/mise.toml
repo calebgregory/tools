@@ -1,5 +1,6 @@
 [settings]
 trusted_config_paths = ["~/work/ds-monorepo", "~/work/ds-monorepo-wt"]
+experimental = true
 
 [env]
 # parakeet-mlx's default 120s chunking drops whole passages at chunk boundaries; transcribe the
