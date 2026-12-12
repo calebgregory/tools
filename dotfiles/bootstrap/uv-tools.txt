@@ -1,18 +1,20 @@
-# Global uv tools.  Install them all with ./install-uv-tools.sh
+# Global uv tools.  Install them all with ./install-uv-tools.sh, or on a new
+# computer with ./clone-and-install-tools.sh, which first gets `wt` and the
+# wt clones below.
 #
 # One spec per line, passed verbatim to `uv tool install`.  Blank lines and
 # `#` comments are ignored; a leading `~` in a path is expanded by the script.
 #
 # `-e` points the install at the working tree, so edits to the source take
 # effect without a reinstall.
+#
+# `a || b` installs the first alternative whose `-e` path exists on this
+# computer; a work-repo line with no alternative is skipped where the repo isn't.
 
 # ── Local CLIs (~/tools) ──────────────────────────────────────────────
 -e ~/tools/main                   # conflict-files, k8s-*, timer, ttl, slackmd, share-to-relay, ...
-# lemonaid is a wt clone, not part of this repo: first
-#   cd ~/tools && wt clone git@github.com:calebgregory/lemonaid.git
-#   git -C lemonaid/.bare remote add upstream git@github.com:petergaultney/lemonaid.git
+# lemonaid and marj are wt clones, not part of this repo; clone-and-install-tools.sh makes them
 -e ~/tools/lemonaid/main[slack]  # lemonaid, lma, tmux/claude statuslines
-# marj is a wt clone too: cd ~/tools && wt clone git@github.com:calebgregory/marj.git
 -e ~/tools/marj/main  # marj: review comments, its server and editor clients
 # md-chat  - source is gone from ~/tools/md-chat and was never committed;
 #            the installed tool is broken.  Restore from a backup to revive.
@@ -21,7 +23,7 @@
 
 # ── Work-repo CLIs ────────────────────────────────────────────────────
 -e ~/work/ds-monorepo/tools/slack           # slack, slack-mcp
--e ~/work/ds-monorepo-wt/main/libs/gent     # wt, wt-completion
+-e ~/work/ds-monorepo-wt/main/libs/gent || thds.gent  # wt, wt-completion; PyPI where the work repo isn't
 
 # ── From PyPI ─────────────────────────────────────────────────────────
 # Only what mise can't serve.  mise has no basedpyright in its registry (a
