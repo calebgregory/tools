@@ -2,7 +2,7 @@
 package: data
 load-when:
   - prompt: '(?i)\b(duckdb|parquet|pyarrow)\b'
-  - command: '\bduckdb\b'
+  - command: '^duckdb\b'
 ---
 # Data processing: DuckDB, pyarrow and parquet
 

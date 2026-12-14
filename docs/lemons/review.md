@@ -1,7 +1,7 @@
 ---
 package: briefed
 load-when:
-  - command: '^lemonaid (lemon start|place open)\b'
+  - command: '^lemonaid (lemon start|place open)\b.*review'
     section: A child lemon asks its parent for a reviewer
     before: true
     not: {brief-text: '^docs-role: hq$'}

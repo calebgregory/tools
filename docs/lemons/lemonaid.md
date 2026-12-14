@@ -13,7 +13,7 @@ load-when:
     section: Worktrees and branches
     before: true
     cwd: '~/tools/lemonaid/**'
-  - command: '^python3? -( |$)'
+  - command: '^python3? -\s*<<'
     section: Edit hooks
     before: true
     cwd: '~/tools/lemonaid/**'
