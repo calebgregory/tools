@@ -24,6 +24,28 @@ Cross-module and architectural context — how the pieces integrate, why a packa
 
 - Functions that compute or transform data should return results, not perform I/O (printing, file writes, network calls) directly.  Centralize side effects in a thin imperative shell that calls pure functions and acts on their return values.  A pure function's output depends only on its inputs and it produces no observable side effects — this makes it easier to test, compose, and reason about.
 
+## Think of a pipeline step as returning a value, not as writing files
+
+A step's result is the value its function returns for its inputs. When the data is too large to pass
+around, the function writes it to storage and returns a reference to it. The reference stands for the
+value, so treat the stored data as immutable: changing or moving it changes a value that a caller may
+already hold.
+
+Pass the returned value to the next step. Don't rebuild the path or list a directory to find out what a
+step produced. A failed step can leave files behind, but it raised an exception, so it returned no value
+and there is nothing to pass on.
+
+```py
+# good: the next step gets exactly what the successful calls returned
+shards = [build_shard(partition) for partition in partitions]
+report = summarize(shards)
+
+# bad: the next step reads whatever is in the directory, a failed attempt's files included
+for partition in partitions:
+    build_shard(partition, output_dir)
+report = summarize(list_files(output_dir))
+```
+
 ## Match function signatures to semantic purpose
 
 Two principles are in tension:
@@ -96,7 +118,8 @@ This keeps everything for a feature physically together — adding or removing a
 
 When a stage knows a fact about a file or object, record it on the record (a typed metadata slot holding
 a small attrs object, so attributes can be added without changing the slot's type), and have later stages
-read the attribute. Reading a fact back out of a directory or file name is brittle.
+read the attribute. Reading a fact back out of a directory or file name is brittle. The record is part of
+the value the stage returns; the path only says where the data is stored.
 
 ## Put a pipeline-wide value in the module that owns the output's conventions
 
