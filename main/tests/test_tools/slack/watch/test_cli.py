@@ -24,8 +24,10 @@ def test_a_rerun_gets_its_own_report() -> None:
 def test_refuses_before_reading_slack_when_there_is_nowhere_to_write(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    watch = env.SlackWatchConfig(topics_file=Path("/topics.md"), reports_dir=None)
-    config = env.EnvTomlConfig(slack=env.SlackConfig(watch=watch))
+    config = env.EnvTomlConfig(
+        me=env.MeConfig(topics_file=Path("/topics.md")),
+        slack=env.SlackConfig(watch=env.SlackWatchConfig(reports_dir=None)),
+    )
     monkeypatch.setattr(env, "require_env", lambda: config)
     monkeypatch.setattr(api, "load_session", lambda: pytest.fail("read the Slack session"))
 

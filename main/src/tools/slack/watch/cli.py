@@ -2,7 +2,6 @@
 
 import datetime as dt
 import logging
-import typing as ty
 from pathlib import Path
 
 import argh
@@ -14,12 +13,10 @@ from tools.slack.watch import report, store, topics
 from tools.slack.watch.backtest import run_backtest
 from tools.slack.watch.replay import AlertPolicy, WorkingTime
 
-_WEEKDAYS: ty.Final = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
-
-def _working_time(config: env.SlackWatchConfig) -> WorkingTime:
+def _working_time(config: env.SlackWatchConfig, me: env.MeConfig) -> WorkingTime:
     start, end = (dt.time.fromisoformat(clock.strip()) for clock in config.hours.split("-"))
-    return WorkingTime(frozenset(_WEEKDAYS.index(day.lower()) for day in config.days), start, end)
+    return WorkingTime(me.workday_numbers(), start, end)
 
 
 def _midnight(date: str) -> dt.datetime:
@@ -36,10 +33,11 @@ def _report_path(reports_dir: Path, since: dt.datetime, until: dt.datetime, now:
 @argh.arg("--until", help="day to stop before, YYYY-MM-DD; now if not given")
 def backtest(*, days: int = 30, since: str = "", until: str = "") -> None:
     """Replay a past period and report what would have alerted you. Sends message text to Claude."""
-    config = env.require_env().slack.watch
-    if config.topics_file is None or config.reports_dir is None:
+    environment = env.require_env()
+    config, me = environment.slack.watch, environment.me
+    if me.topics_file is None or config.reports_dir is None:
         raise argh.CommandError(
-            f"set topics-file and reports-dir under [slack.watch] in {env.env_toml_path()}"
+            f"set topics-file under [me] and reports-dir under [slack.watch] in {env.env_toml_path()}"
         )
 
     ends = _midnight(until) if until else dt.datetime.now().astimezone()
@@ -48,9 +46,9 @@ def backtest(*, days: int = 30, since: str = "", until: str = "") -> None:
         reader=SlackReader(api.load_session()),
         since=starts,
         until=ends,
-        note=topics.load(config.topics_file),
+        note=topics.load(me.topics_file),
         mute=config.mute,
-        working=_working_time(config),
+        working=_working_time(config, me),
         policy=AlertPolicy(config.alert_score, config.max_alerts_per_day),
         store_path=store.DEFAULT_PATH,
     )

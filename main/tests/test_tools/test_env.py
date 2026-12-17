@@ -98,14 +98,37 @@ def test_remove_an_unknown_work_vault_share(tmp_path: Path, monkeypatch: pytest.
 
 def test_loads_slack_watch_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config_file = tmp_path / ".env.toml"
-    config_file.write_text(
-        '[slack.watch]\ntopics-file = "~/topics.md"\nreports-dir = "~/reports"\ndays = ["fri"]\n'
-    )
+    config_file.write_text('[slack.watch]\nreports-dir = "~/reports"\nhours = "10:00-12:00"\n')
     monkeypatch.setattr(env, "_ENV_TOML", config_file)
 
     config = env.load_env()
 
     assert config is not None
     assert config.slack.watch == env.SlackWatchConfig(
-        topics_file=Path.home() / "topics.md", reports_dir=Path.home() / "reports", days=["fri"]
+        reports_dir=Path.home() / "reports", hours="10:00-12:00"
+    )
+
+
+def test_loads_what_tools_share_about_me(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config_file = tmp_path / ".env.toml"
+    config_file.write_text('[me]\ntopics-file = "~/topics.md"\nslack-user-id = "U1"\nworkdays = ["Mon", "fri"]\n')
+    monkeypatch.setattr(env, "_ENV_TOML", config_file)
+
+    config = env.load_env()
+
+    assert config is not None
+    assert config.me == env.MeConfig(Path.home() / "topics.md", slack_user_id="U1", workdays=["Mon", "fri"])
+    assert config.me.workday_numbers() == {0, 4}
+
+
+def test_loads_morning_brief_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config_file = tmp_path / ".env.toml"
+    config_file.write_text('[morning-brief]\ntodo-files = ["~/todo.md"]\nkeep-days = 7\n')
+    monkeypatch.setattr(env, "_ENV_TOML", config_file)
+
+    config = env.load_env()
+
+    assert config is not None
+    assert config.morning_brief == env.MorningBriefConfig(
+        todo_files=[Path.home() / "todo.md"], keep_days=7
     )

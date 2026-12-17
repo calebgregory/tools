@@ -32,6 +32,22 @@ tail ~/Library/Logs/share-to-relay.log                # what it copied
 launchctl bootout gui/$UID/local.share-to-relay && rm ~/Library/LaunchAgents/local.share-to-relay.plist
 ```
 
+## morning-brief
+
+Writes one HTML page of what needs you today: your meetings, then at most five items each from Slack, email, GitHub, and your own todos and promises.
+
+```sh
+morning-brief            # read everything and write today's page; takes two or three minutes
+morning-brief --show     # and open it
+morning-brief --redraw   # draw the last page again from its saved items, after a change to the template
+```
+
+The page is `latest.html` in `pages-dir`, with a dated copy and the items behind it (`.json`) beside it. The `.json` also lists what Claude left out as already settled, and why, so you can check it when something is missing. Settings are under `[morning-brief]` and `[me]` in `.env.toml`.
+
+Headless Claude reads Slack and Outlook through your claude.ai connectors, on your Claude Code login, so both have to be connected at [claude.ai](https://claude.ai/customize/connectors). It can only search and read: a hook blocks every other tool. Set `slack-user-id` under `[me]`, so the brief can check that the searches were about you. GitHub comes from `gh`, and the number of lemons waiting on you from `lemonaid`. A source that can't be read, or was read only in part, says so on the page.
+
+To change the look, edit [page.html.j2](./src/tools/morning_brief/page.html.j2) and run `morning-brief --redraw`.
+
 ## slackwatch
 
 Finds Slack threads you should speak into or know about, by having Claude judge them against a Markdown note of your topics. Today it only replays a past period, to show what it would have flagged:
@@ -40,7 +56,7 @@ Finds Slack threads you should speak into or know about, by having Claude judge 
 slackwatch backtest --days 30
 ```
 
-It reads public channels you are in, with the session that `lemonaid slack signin` saved, and sends their text to Claude through your Claude Code login. It can't write to Slack. Settings are under `[slack.watch]` in `.env.toml`. Each run writes a new report in `reports-dir`; reports hold Slack content, so keep that folder out of any shared repo. Verdicts are kept in `~/.local/state/slackwatch/` for 90 days, so a second run with the same note asks only about what is new.
+It reads public channels you are in, with the session that `lemonaid slack signin` saved, and sends their text to Claude through your Claude Code login. It can't write to Slack. Settings are under `[slack.watch]` and `[me]` in `.env.toml`. Each run writes a new report in `reports-dir`; reports hold Slack content, so keep that folder out of any shared repo. Verdicts are kept in `~/.local/state/slackwatch/` for 90 days, so a second run with the same note asks only about what is new.
 
 Each topic in the note is a `## ` heading with a `role:` line (`owner`, `active`, `contributor` or `following`) and whatever prose helps Claude judge. Anything below a `## Suggestions` heading is ignored.
 

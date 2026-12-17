@@ -28,6 +28,24 @@ _ENV_TOML = _THIS_REPO_ROOT / ".env.toml"
 _ENV_TEMPLATE = _THIS_REPO_ROOT / ".env.template.toml"
 
 
+_WEEKDAYS: ty.Final = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+@dataclass
+class MeConfig:
+    """What more than one tool needs to know about the user."""
+
+    topics_file: Path | None = None
+    """Markdown note saying what you know about and want to hear about."""
+    slack_user_id: str = ""
+    """Such as `U0123ABCD`; `lemonaid slack status` prints it."""
+    workdays: list[str] = field(default_factory=lambda: ["mon", "tue", "wed", "thu", "fri"])
+
+    def workday_numbers(self) -> frozenset[int]:
+        """As `date.weekday()` counts them, from Monday at 0."""
+        return frozenset(_WEEKDAYS.index(day.lower()) for day in self.workdays)
+
+
 @dataclass
 class LemonsConfig:
     project_targets: dict[str, Path] = field(default_factory=dict)
@@ -92,13 +110,10 @@ class TmuxConfig:
 
 @dataclass
 class SlackWatchConfig:
-    topics_file: Path | None = None
-    """Markdown note saying what you know about; `slackwatch` judges threads against it."""
     reports_dir: Path | None = None
     """Where backtest reports go. They are full of Slack content, so keep it out of any shared repo."""
     mute: list[str] = field(default_factory=list)
     """Channel names to leave out; `*` matches any characters."""
-    days: list[str] = field(default_factory=lambda: ["mon", "tue", "wed", "thu", "fri"])
     hours: str = "09:00-18:00"
     """In this machine's time zone."""
     alert_score: int = 75
@@ -111,10 +126,25 @@ class SlackConfig:
 
 
 @dataclass
+class MorningBriefConfig:
+    todo_files: list[Path] = field(default_factory=list)
+    """The current project's `todo.md` is read too, when `[vault.work.current-project]` is set."""
+    daily_notes_dir: Path | None = None
+    """Holds `YYYY/YYYY-MM-DD.md` notes; unchecked items under a `**Follow-ups:**` line are read."""
+    pages_dir: Path = field(default_factory=lambda: Path.home() / ".local/state/morning-brief")
+    """The pages summarize private messages, so keep it out of synced folders and public repos."""
+    keep_days: int = 30
+    look_back_days: int = 5
+    items_per_category: int = 5
+
+
+@dataclass
 class EnvTomlConfig:
     computer_name: str = ""
+    me: MeConfig = field(default_factory=MeConfig)
     lemons: LemonsConfig = field(default_factory=LemonsConfig)
     immich: ImmichConfig = field(default_factory=ImmichConfig)
+    morning_brief: MorningBriefConfig = field(default_factory=MorningBriefConfig)
     slack: SlackConfig = field(default_factory=SlackConfig)
     tmux: TmuxConfig = field(default_factory=TmuxConfig)
     vault: VaultConfig = field(default_factory=VaultConfig)
@@ -132,6 +162,13 @@ def load_env() -> EnvTomlConfig | None:
 
     config = EnvTomlConfig()
     config.computer_name = data.get("computer_name", "")
+
+    me_data = data.get("me", {})
+    config.me = MeConfig(
+        topics_file=_expand_user(me_data.get("topics-file")),
+        slack_user_id=me_data.get("slack-user-id", ""),
+        workdays=me_data.get("workdays", MeConfig().workdays),
+    )
 
     lemons_data = data.get("lemons", {})
     config.lemons = LemonsConfig(
@@ -153,14 +190,23 @@ def load_env() -> EnvTomlConfig | None:
         api_key=immich_data.get("api_key", ""),
     )
 
+    brief_data = data.get("morning-brief", {})
+    default_brief = MorningBriefConfig()
+    config.morning_brief = MorningBriefConfig(
+        todo_files=[Path(path).expanduser() for path in brief_data.get("todo-files", [])],
+        daily_notes_dir=_expand_user(brief_data.get("daily-notes-dir")),
+        pages_dir=_expand_user(brief_data.get("pages-dir")) or default_brief.pages_dir,
+        keep_days=brief_data.get("keep-days", default_brief.keep_days),
+        look_back_days=brief_data.get("look-back-days", default_brief.look_back_days),
+        items_per_category=brief_data.get("items-per-category", default_brief.items_per_category),
+    )
+
     watch_data = data.get("slack", {}).get("watch", {})
     default_watch = SlackWatchConfig()
     config.slack = SlackConfig(
         watch=SlackWatchConfig(
-            topics_file=_expand_user(watch_data.get("topics-file")),
             reports_dir=_expand_user(watch_data.get("reports-dir")),
             mute=watch_data.get("mute", default_watch.mute),
-            days=watch_data.get("days", default_watch.days),
             hours=watch_data.get("hours", default_watch.hours),
             alert_score=watch_data.get("alert-score", default_watch.alert_score),
             max_alerts_per_day=watch_data.get("max-alerts-per-day", default_watch.max_alerts_per_day),
