@@ -94,3 +94,18 @@ def test_remove_an_unknown_work_vault_share(tmp_path: Path, monkeypatch: pytest.
     monkeypatch.setattr(env, "_ENV_TOML", config_file)
 
     assert env.remove_work_vault_share(Path("nope.md")) is None
+
+
+def test_loads_slack_watch_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config_file = tmp_path / ".env.toml"
+    config_file.write_text(
+        '[slack.watch]\ntopics-file = "~/topics.md"\nreports-dir = "~/reports"\ndays = ["fri"]\n'
+    )
+    monkeypatch.setattr(env, "_ENV_TOML", config_file)
+
+    config = env.load_env()
+
+    assert config is not None
+    assert config.slack.watch == env.SlackWatchConfig(
+        topics_file=Path.home() / "topics.md", reports_dir=Path.home() / "reports", days=["fri"]
+    )

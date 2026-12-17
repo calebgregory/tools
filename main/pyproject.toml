@@ -10,6 +10,7 @@ dependencies = [
     "thds.mops",
     "argh>=0.31.3",
     "tomlkit>=0.15.3",
+    "requests>=2.34",
 ]
 
 [build-system]
@@ -21,7 +22,7 @@ module-name = "tools"
 module-root = "src"
 
 [dependency-groups]
-dev = ["mypy>=1.19.1", "pytest>=9.0.2"]
+dev = ["mypy>=1.19.1", "pytest>=9.0.2", "types-requests>=2.32"]
 
 # Google ships these without stubs or a py.typed marker.
 [[tool.mypy.overrides]]
@@ -35,6 +36,7 @@ unllm = "tools.md.un_llm:cli"
 walked = "tools.vault.walked:cli"
 conflict-files = "tools.vault.conflict_files:cli"
 sync-vault = "tools.vault.sync:cli"
+slackwatch = "tools.slack.watch.cli:cli"
 share-to-relay = "tools.vault.share:cli"
 timer = "tools.timer.timer:main"
 ttl = "tools.timer.my_life:cli"

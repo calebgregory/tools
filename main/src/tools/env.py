@@ -91,10 +91,31 @@ class TmuxConfig:
 
 
 @dataclass
+class SlackWatchConfig:
+    topics_file: Path | None = None
+    """Markdown note saying what you know about; `slackwatch` judges threads against it."""
+    reports_dir: Path | None = None
+    """Where backtest reports go. They are full of Slack content, so keep it out of any shared repo."""
+    mute: list[str] = field(default_factory=list)
+    """Channel names to leave out; `*` matches any characters."""
+    days: list[str] = field(default_factory=lambda: ["mon", "tue", "wed", "thu", "fri"])
+    hours: str = "09:00-18:00"
+    """In this machine's time zone."""
+    alert_score: int = 75
+    max_alerts_per_day: int = 5
+
+
+@dataclass
+class SlackConfig:
+    watch: SlackWatchConfig = field(default_factory=SlackWatchConfig)
+
+
+@dataclass
 class EnvTomlConfig:
     computer_name: str = ""
     lemons: LemonsConfig = field(default_factory=LemonsConfig)
     immich: ImmichConfig = field(default_factory=ImmichConfig)
+    slack: SlackConfig = field(default_factory=SlackConfig)
     tmux: TmuxConfig = field(default_factory=TmuxConfig)
     vault: VaultConfig = field(default_factory=VaultConfig)
 
@@ -130,6 +151,20 @@ def load_env() -> EnvTomlConfig | None:
     config.immich = ImmichConfig(
         server_url=immich_data.get("server_url", ""),
         api_key=immich_data.get("api_key", ""),
+    )
+
+    watch_data = data.get("slack", {}).get("watch", {})
+    default_watch = SlackWatchConfig()
+    config.slack = SlackConfig(
+        watch=SlackWatchConfig(
+            topics_file=_expand_user(watch_data.get("topics-file")),
+            reports_dir=_expand_user(watch_data.get("reports-dir")),
+            mute=watch_data.get("mute", default_watch.mute),
+            days=watch_data.get("days", default_watch.days),
+            hours=watch_data.get("hours", default_watch.hours),
+            alert_score=watch_data.get("alert-score", default_watch.alert_score),
+            max_alerts_per_day=watch_data.get("max-alerts-per-day", default_watch.max_alerts_per_day),
+        )
     )
 
     config.tmux = TmuxConfig(dir_aliases=data.get("tmux", {}).get("dir-aliases", {}))

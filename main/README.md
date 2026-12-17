@@ -32,6 +32,18 @@ tail ~/Library/Logs/share-to-relay.log                # what it copied
 launchctl bootout gui/$UID/local.share-to-relay && rm ~/Library/LaunchAgents/local.share-to-relay.plist
 ```
 
+## slackwatch
+
+Finds Slack threads you should speak into or know about, by having Claude judge them against a Markdown note of your topics. Today it only replays a past period, to show what it would have flagged:
+
+```sh
+slackwatch backtest --days 30
+```
+
+It reads public channels you are in, with the session that `lemonaid slack signin` saved, and sends their text to Claude through your Claude Code login. It can't write to Slack. Settings are under `[slack.watch]` in `.env.toml`. Each run writes a new report in `reports-dir`; reports hold Slack content, so keep that folder out of any shared repo. Verdicts are kept in `~/.local/state/slackwatch/` for 90 days, so a second run with the same note asks only about what is new.
+
+Each topic in the note is a `## ` heading with a `role:` line (`owner`, `active`, `contributor` or `following`) and whatever prose helps Claude judge. Anything below a `## Suggestions` heading is ignored.
+
 ## share-to-relay
 
 Keeps one-way copies of local files in the work vault, so coworkers can read them through Relay. Each copy starts with a header saying that edits to it are overwritten. The agent copies a file within about ten seconds of a save; launchd waits at least ten seconds between runs.
