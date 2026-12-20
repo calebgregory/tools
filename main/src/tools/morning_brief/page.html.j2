@@ -75,7 +75,8 @@ footer { padding-bottom: 32px; color: var(--soft); font-size: 13px; }
   <div class="wrap">
     <p class="date">{{ brief.made_at.strftime("%A · %B %-d %Y") }}</p>
     <h1>{{ brief.headline }}</h1>
-    {% if brief.day.failure %}
+    {% if not brief.day %}
+    {% elif brief.day.failure %}
     <p class="quiet">Your calendar couldn't be read at {{ brief.made_at.strftime("%-I:%M") }}: {{ brief.day.failure }}.</p>
     {% else %}
     <svg viewBox="0 0 {{ width }} 140" role="img" aria-label="Your meetings across the day">
@@ -101,7 +102,7 @@ footer { padding-bottom: 32px; color: var(--soft); font-size: 13px; }
   </div>
 </header>
 <main class="wrap">
-  {% for column in columns %}
+  {% for column in columns if column %}
   <div>
     {% for section in column %}
     <section>

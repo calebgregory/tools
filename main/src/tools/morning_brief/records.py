@@ -18,6 +18,9 @@ _FIELD: ty.Final = re.compile(r"^(?P<name>[A-Z][\w ]*): (?P<value>.*?)\s*$", re.
 _ID: ty.Final = re.compile(r"\(ID: (?P<id>[A-Z0-9]+)\)(?:\s+\[BOT\])?$")
 """Slack's tool marks a message sent through an app as [BOT], also when a person wrote it."""
 _LINK: ty.Final = re.compile(r"\[link\]\((?P<link>\S+)\)")
+_THREAD_MESSAGE: ty.Final = re.compile(
+    r"^From: .*\((?P<author>[A-Z0-9]+)\).*\nTime: .*\nMessage TS: (?P<ts>\d{10}\.\d{6})\s*$", re.MULTILINE
+)
 _NOTHING_FOUND: ty.Final = "No results found."
 _WITHHELD: ty.Final = re.compile(r"(?P<n>\d+) e-mails? (?:was|were) left out of these results")
 _SUMMARY_KEYS: ty.Final = ("totalResultCount", "moreResults", "nextOffset", "note")
@@ -76,6 +79,28 @@ def slack_messages(page: ToolCall) -> list[SlackMessage]:
     if not records and _NOTHING_FOUND not in results:
         raise UnknownShape("a Slack page without message records")
     return [_slack_message(record) for record in records]
+
+
+def thread_messages(page: ToolCall, neighbor: SlackMessage) -> list[SlackMessage]:
+    """The messages on a page of a thread. They come without links, so each gets one made from that of
+    `neighbor`, a message that a search found in the same channel."""
+    try:
+        text = str(json.loads("".join(page.texts))["messages"])
+    except (ValueError, KeyError, TypeError):
+        return []
+    channel_id, thread_ts = page.input.get("channel_id"), page.input.get("message_ts")
+    if channel_id != neighbor.channel_id or not isinstance(thread_ts, str):
+        return []
+    return [
+        SlackMessage(
+            channel_id,
+            found["ts"],
+            thread_ts,
+            found["author"],
+            links.slack_message_like(neighbor.link, found["ts"], thread_ts),
+        )
+        for found in _THREAD_MESSAGE.finditer(text)
+    ]
 
 
 class OutlookPage(ty.NamedTuple):

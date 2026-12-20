@@ -136,6 +136,16 @@ class MorningBriefConfig:
     keep_days: int = 30
     look_back_days: int = 5
     items_per_category: int = 5
+    sources: list[str] = field(default_factory=lambda: ["slack", "outlook", "github", "notes"])
+    """What a brief reads. Leave one out and it is never read, scheduled or by hand."""
+    slack_dms: bool = False
+    """Whether a brief may read direct messages, group ones included."""
+    scheduled: bool = False
+    """Whether `morning-brief install`'s agent may make a brief by itself."""
+    at: str = "09:00"
+    """When a scheduled brief is made, in this machine's time zone, on your workdays."""
+    notify: bool = True
+    """Whether a scheduled brief ends in a macOS notification."""
 
 
 @dataclass
@@ -199,6 +209,11 @@ def load_env() -> EnvTomlConfig | None:
         keep_days=brief_data.get("keep-days", default_brief.keep_days),
         look_back_days=brief_data.get("look-back-days", default_brief.look_back_days),
         items_per_category=brief_data.get("items-per-category", default_brief.items_per_category),
+        sources=brief_data.get("sources", default_brief.sources),
+        slack_dms=brief_data.get("slack-dms", default_brief.slack_dms),
+        scheduled=brief_data.get("scheduled", default_brief.scheduled),
+        at=brief_data.get("at", default_brief.at),
+        notify=brief_data.get("notify", default_brief.notify),
     )
 
     watch_data = data.get("slack", {}).get("watch", {})

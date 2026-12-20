@@ -42,6 +42,16 @@ def slack_place(link: str) -> SlackPlace | None:
     return SlackPlace(path["channel"], ts, thread_ts) if is_known else None
 
 
+def slack_message_like(link: str, ts: str, thread_ts: str) -> str:
+    """The permalink of another message in the channel that `link` leads to, in the form Slack gives them."""
+    place = slack_place(link)
+    if place is None:
+        return ""
+    host = urllib.parse.urlsplit(link).netloc
+    path = f"/archives/{place.channel_id}/p{ts.replace('.', '')}"
+    return f"https://{host}{path}?thread_ts={thread_ts}&cid={place.channel_id}"
+
+
 def _is_outlook(url: urllib.parse.SplitResult) -> bool:
     return (
         url.scheme == "https" and url.hostname == "outlook.office365.com" and url.path.startswith("/owa/")

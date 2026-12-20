@@ -155,12 +155,15 @@ def _next_outlook_page(page: records.OutlookPage) -> str | None:
     return None if page.next_offset is None else str(page.next_offset)
 
 
-def _slack_searches(tool_calls: ty.Iterable[ToolCall], window: Window, user_id: str) -> dict[str, _Reading]:
+def _slack_searches(
+    tool_calls: ty.Iterable[ToolCall], window: Window, user_id: str, *, with_dms: bool
+) -> dict[str, _Reading]:
     me, after = f"<@{user_id}>", window.slack_after
+    where = {} if with_dms else {"channel_types": connectors.CHANNELS_ONLY}
     criteria_by_part: dict[str, dict[str, ty.Any]] = {
-        "mention": {"keywords": [me], "filters": after},
-        "to": {"filters": f"to:{me} {after}", "channel_types": "im,mpim"},
-        "from": {"filters": f"from:{me} {after}"},
+        "mention": {"keywords": [me], "filters": after, **where},
+        **({"to": {"filters": f"to:{me} {after}", "channel_types": "im,mpim"}} if with_dms else {}),
+        "from": {"filters": f"from:{me} {after}", **where},
     }
 
     def criteria(call: ToolCall) -> dict[str, ty.Any]:
@@ -231,15 +234,25 @@ def _is_automatic(email: records.Email) -> bool:
 
 
 def _found_slack(tool_calls: ty.Iterable[ToolCall]) -> dict[str, records.SlackMessage]:
-    """Every message any search returned, Claude's own searches included, by its id."""
+    """Every message that any search returned, Claude's own searches included, or that a thread it opened
+    holds, by its id."""
+    calls = [call for call in tool_calls if _was_seen(call)]
     found: dict[str, records.SlackMessage] = {}
-    for call in tool_calls:
-        if call.name == connectors.SLACK_SEARCH and _was_seen(call):
+    for call in calls:
+        if call.name == connectors.SLACK_SEARCH:
             try:
                 found.update({message.id: message for message in records.slack_messages(call)})
             except records.UnknownShape:
                 continue
-    return found
+    neighbor_by_channel = {message.channel_id: message for message in found.values()}
+    in_threads = {
+        message.id: message
+        for call in calls
+        if call.name == connectors.SLACK_THREAD
+        and (neighbor := neighbor_by_channel.get(call.input.get("channel_id", "")))
+        for message in records.thread_messages(call, neighbor)
+    }
+    return {**in_threads, **found}  # a search's record has the link Slack gave
 
 
 def _found_email(tool_calls: ty.Iterable[ToolCall]) -> dict[str, records.Email]:
@@ -282,13 +295,19 @@ class Thread(ty.NamedTuple):
 
 
 def unread_threads(
-    tool_calls: ty.Sequence[ToolCall], window: Window, *, user_id: str, source_ids: ty.Iterable[str]
+    tool_calls: ty.Sequence[ToolCall],
+    window: Window,
+    *,
+    user_id: str,
+    source_ids: ty.Iterable[str],
+    with_dms: bool,
 ) -> dict[Thread, str]:
     """The threads Claude still has to read, each with the id of a message in it that makes it matter."""
-    searches = _slack_searches(tool_calls, window, user_id)
+    searches = _slack_searches(tool_calls, window, user_id, with_dms=with_dms)
     received = [
         message
         for part in ("mention", "to")
+        if part in searches
         for page in searches[part].pages
         for message in records.slack_messages(page)
         if message.author_id != user_id
@@ -336,16 +355,22 @@ def unopened_emails(
 
 
 def slack(
-    tool_calls: ty.Sequence[ToolCall], window: Window, *, user_id: str, source_ids: ty.Collection[str]
+    tool_calls: ty.Sequence[ToolCall],
+    window: Window,
+    *,
+    user_id: str,
+    source_ids: ty.Collection[str],
+    with_dms: bool,
 ) -> Coverage:
     """`source_ids` are the messages behind everything Claude reported, settled or not."""
-    n_unread = len(unread_threads(tool_calls, window, user_id=user_id, source_ids=source_ids))
+    unread = unread_threads(tool_calls, window, user_id=user_id, source_ids=source_ids, with_dms=with_dms)
     n_unknown = sum(slack_source(tool_calls, source_id) is None for source_id in source_ids)
     gaps = [
-        *_count(n_unread, "thread wasn't read", "threads weren't read"),
+        *_count(len(unread), "thread wasn't read", "threads weren't read"),
         *_count(n_unknown, "finding has no known message", "findings have no known message"),
     ]
-    return _coverage(_slack_searches(tool_calls, window, user_id), _SLACK_PARTS, gaps)
+    searches = _slack_searches(tool_calls, window, user_id, with_dms=with_dms)
+    return _coverage(searches, _SLACK_PARTS, gaps)
 
 
 def email(tool_calls: ty.Sequence[ToolCall], window: Window, *, source_ids: ty.Collection[str]) -> Coverage:

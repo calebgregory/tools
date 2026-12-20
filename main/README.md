@@ -16,7 +16,7 @@ Commands read their settings from `~/tools/.env.toml`, which is gitignored. The 
 
 ## Background agents (launchd)
 
-A command that should run on its own installs its own launchd agent; you don't write or load a plist by hand. Today that is `share-to-relay`:
+A command that should run on its own installs its own launchd agent, through [launchd.py](./src/tools/launchd.py); you don't write or load a plist by hand. Today those are `share-to-relay` and [`morning-brief`](#run-it-every-morning). For `share-to-relay`:
 
 ```sh
 share-to-relay install
@@ -46,7 +46,24 @@ The page is `latest.html` in `pages-dir`, with a dated copy and the items behind
 
 Headless Claude reads Slack and Outlook through your claude.ai connectors, on your Claude Code login, so both have to be connected at [claude.ai](https://claude.ai/customize/connectors). It can only search and read: a hook blocks every other tool. Set `slack-user-id` under `[me]`, so the brief can check that the searches were about you. GitHub comes from `gh`, and the number of lemons waiting on you from `lemonaid`. A source that can't be read, or was read only in part, says so on the page.
 
-To change the look, edit [page.html.j2](./src/tools/morning_brief/page.html.j2) and run `morning-brief --redraw`.
+### Choose what it reads
+
+These settings under `[morning-brief]` hold for every run, scheduled or by hand, and a change counts from the next run:
+
+- `sources` lists what it reads: `slack`, `outlook` (mail and calendar), `github` and `notes`. Leave one out and Claude doesn't get its tools, and the page leaves the section off.
+- `slack-dms` says whether it may read your direct and group messages. It is off unless you turn it on. While it is off, the hook refuses a Slack search that doesn't leave them out, and opens threads only in channels that such a search found. If the hook itself fails, the call is blocked; that needs Claude Code 2.1.295 or later, so the brief won't read messages with an older one.
+
+### Run it every morning
+
+```sh
+morning-brief install      # the launchd agent; `morning-brief uninstall` removes it
+```
+
+It makes a page at `at` (23:45 at the latest) on your `workdays`, once `scheduled = true` is set, and a notification says when the page is ready or what went wrong. If the Mac was asleep then, it runs when the Mac wakes. It tries once a day, so a failed run isn't paid for again; run `morning-brief` yourself to try again. The log is `~/Library/Logs/morning-brief.log`.
+
+### Change the look
+
+Edit [page.html.j2](./src/tools/morning_brief/page.html.j2) and run `morning-brief --redraw`.
 
 ## slackwatch
 

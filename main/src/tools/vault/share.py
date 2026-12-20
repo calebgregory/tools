@@ -8,25 +8,18 @@ The shares are listed in `.env.toml` under `[[vault.work.shares]]`.
 """
 
 import logging
-import os
-import plistlib
-import shutil
-import subprocess
 import typing as ty
 from pathlib import Path
 
 import argh
 
-from tools import env
+from tools import env, launchd
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_HEADER: ty.Final = (
     "> [!info] A script copies this file from its owner's own notes and overwrites any edit made here."
 )
-_AGENT_LABEL: ty.Final = "local.share-to-relay"
-_AGENT_PLIST_PATH: ty.Final = Path.home() / "Library/LaunchAgents" / f"{_AGENT_LABEL}.plist"
-_AGENT_LOG_PATH: ty.Final = Path.home() / "Library/Logs/share-to-relay.log"
 
 ShareState = ty.Literal["up_to_date", "differs", "not_copied", "source_missing"]
 SyncOutcome = ty.Literal["copied", "unchanged", "source_missing"]
@@ -69,30 +62,9 @@ def _sync_share(share: _ResolvedShare, header: str) -> SyncOutcome:
     return "copied"
 
 
-def _render_agent_plist(executable: Path, watch_paths: list[Path]) -> bytes:
-    return plistlib.dumps(
-        {
-            "Label": _AGENT_LABEL,
-            "ProgramArguments": [str(executable), "sync"],
-            "WatchPaths": [str(path) for path in watch_paths],
-            "RunAtLoad": True,
-            "StandardErrorPath": str(_AGENT_LOG_PATH),
-        }
-    )
-
-
-def _install_agent(watch_paths: list[Path]) -> None:
-    """Replaces any running agent, which picks up a changed list of sources."""
-    executable = shutil.which("share-to-relay")
-    if executable is None:
-        raise argh.CommandError("share-to-relay isn't on PATH; install ~/tools/main with `uv tool install`")
-
-    _AGENT_PLIST_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _AGENT_PLIST_PATH.write_bytes(_render_agent_plist(Path(executable), watch_paths))
-    domain = f"gui/{os.getuid()}"
-    # bootout fails when the agent isn't loaded yet, which is fine.
-    subprocess.run(["launchctl", "bootout", f"{domain}/{_AGENT_LABEL}"], capture_output=True)
-    subprocess.run(["launchctl", "bootstrap", domain, str(_AGENT_PLIST_PATH)], check=True)
+def _agent(watch_paths: list[Path]) -> launchd.Agent:
+    starts = {"WatchPaths": [str(path) for path in watch_paths], "RunAtLoad": True}
+    return launchd.Agent("share-to-relay", ("sync",), starts)
 
 
 class _Shares(ty.NamedTuple):
@@ -137,8 +109,9 @@ def sync_all() -> None:
 def install() -> None:
     """(Re)install the launchd agent so it watches every source in .env.toml. Run after editing it."""
     loaded = _load_shares()
-    _install_agent([env.env_toml_path(), *(share.source for share in loaded.shares)])
-    print(f"watching {len(loaded.shares)} source(s); log at {_AGENT_LOG_PATH}")
+    agent = _agent([env.env_toml_path(), *(share.source for share in loaded.shares)])
+    launchd.install(agent)
+    print(f"watching {len(loaded.shares)} source(s); log at {agent.log_path}")
 
 
 def add(source: str, dest: str) -> None:

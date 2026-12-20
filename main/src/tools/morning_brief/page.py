@@ -102,11 +102,12 @@ def _template() -> jinja2.Template:
 
 
 def render(brief: Brief, *, items_per_category: int) -> str:
-    meetings = brief.day.meetings
+    meetings = brief.day.meetings if brief.day else ()
+    columns = ((brief.slack, brief.email), (brief.github, brief.dont_forget))
     return _template().render(
         brief=brief,
         limit=items_per_category,
-        columns=[[brief.slack, brief.email], [brief.github, brief.dont_forget]],
+        columns=[[section for section in column if section] for column in columns],
         curve=_curve(brief.made_at, meetings),
         meetings=list(zip(meetings, overlapping(meetings), strict=True)),
         width=_WIDTH,

@@ -123,12 +123,19 @@ def test_loads_what_tools_share_about_me(tmp_path: Path, monkeypatch: pytest.Mon
 
 def test_loads_morning_brief_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config_file = tmp_path / ".env.toml"
-    config_file.write_text('[morning-brief]\ntodo-files = ["~/todo.md"]\nkeep-days = 7\n')
+    config_file.write_text('[morning-brief]\ntodo-files = ["~/todo.md"]\nkeep-days = 7\n'
+        'sources = ["slack"]\nslack-dms = true\nscheduled = true\nat = "08:30"\nnotify = false\n')
     monkeypatch.setattr(env, "_ENV_TOML", config_file)
 
     config = env.load_env()
 
     assert config is not None
     assert config.morning_brief == env.MorningBriefConfig(
-        todo_files=[Path.home() / "todo.md"], keep_days=7
+        todo_files=[Path.home() / "todo.md"],
+        keep_days=7,
+        sources=["slack"],
+        slack_dms=True,
+        scheduled=True,
+        at="08:30",
+        notify=False,
     )

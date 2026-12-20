@@ -87,3 +87,14 @@ def test_the_day_widens_for_an_early_or_late_meeting() -> None:
     assert [usual.hours[0].label, usual.hours[-1].label] == ["9", "5"]
     assert [wide.hours[0].label, wide.hours[-1].label] == ["7", "8"]
     assert all(0 < dot.x < page._WIDTH for dot in wide.dots)
+
+
+def test_sources_left_out_of_the_settings_are_left_off_the_page() -> None:
+    original = brief(day=None, slack=None, email=None, github=None)
+
+    restored = model.from_json(model.to_json(original))
+    html = page.render(restored, items_per_category=5)
+
+    assert restored == original
+    assert "Don’t forget" in html
+    assert not any(text in html for text in ("Slack", "Email", "GitHub", "<svg", "No meetings"))

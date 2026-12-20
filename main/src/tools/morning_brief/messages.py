@@ -9,8 +9,10 @@ import collections
 import datetime as dt
 import json
 import logging
+import tempfile
 import textwrap
 import typing as ty
+from pathlib import Path
 
 from tools import claude
 from tools.morning_brief import calendar, connectors, coverage
@@ -28,42 +30,59 @@ _SYSTEM_PROMPT: ty.Final = "You find what still needs one person in their Slack 
 _FIND: ty.Final = textwrap.dedent(
     """
     Find what still needs the user, for a page they read in the morning. It is {now:%A %Y-%m-%d %H:%M}
-    ({now:%Z}, UTC{now:%z}). The user is the person both connectors are signed in as, Slack user {me}. Load
-    the tools you need with ToolSearch: {tool_names}.
+    ({now:%Z}, UTC{now:%z}). The user is the person the connectors are signed in as{me}. Load the tools you
+    need with ToolSearch: {tool_names}.
 
-    Make the searches in steps 1 to 3 with exactly the parameters given and no others, because a check
-    looks for them. Read each search to the page that says there are no more, however unimportant the
-    results look, and try a failed page again. If a result comes back as <persisted-output>, it was too
-    large to show: make that whole search again from its first page with half the limit.
+    Make the searches below with exactly the parameters given and no others, because a check looks for them.
+    Read each search to the page that says there are no more, however unimportant the results look, and try a
+    failed page again. If a result comes back as <persisted-output>, it was too large to show: make that
+    whole search again from its first page with half the limit.
 
-    1. Calendar: query "*", afterDateTime "{starts}", beforeDateTime "{ends}", limit 12. Use offset for
-       the later pages.
-    2. Slack: three searches, each with include_context false, response_format detailed, sort timestamp and
-       limit 20. Use cursor for the later pages, up to {max_pages} pages each.
-       a. keywords ["<@{me}>"], filters "{slack_after}"
-       b. filters "to:<@{me}> {slack_after}", channel_types "im,mpim"
-       c. filters "from:<@{me}> {slack_after}"
-       Then open the thread of every message in a and b that the user didn't write, and of anything in c
-       where they promised something or where others may have asked for more since. To open a thread, give
-       slack_read_thread the channel's id and, as message_ts, the thread_ts in the message's permalink. If
-       the link has no thread_ts but the message has a Reply count, give its own Message_ts. With neither,
-       the message has no thread to open.
-    3. Email: two searches, with folderName "Inbox" and "Sent Items", each with afterDateTime "{starts}"
-       and limit 15. Use offset for the later pages. Then open with read_resource, by its uri, every email in
-       the Inbox except automatic ones. Automatic means that the sender's address contains one of
-       {automatic_senders}, or that the subject starts with one of {automatic_subjects}.
-    4. Check every candidate against all three sources. A request to meet may be settled by the calendar
-       (look at the attendees and the length), an email by a later Slack message or a meeting that took
-       place, a Slack ask by an email the user sent.
+    {steps}
+
+    - Last, check every candidate against everything you read. A request to meet may be settled by the
+      calendar (look at the attendees and the length), an email by a later Slack message or a meeting that
+      took place, a Slack ask by an email the user sent.
 
     {how_to_answer}
     """
 ).strip()
+_READ_OUTLOOK: ty.Final = textwrap.dedent(
+    """
+    - Calendar: query "*", afterDateTime "{starts}", beforeDateTime "{ends}", limit 12. Use offset for the
+      later pages.
+    - Email: two searches, with folderName "Inbox" and "Sent Items", each with afterDateTime "{starts}" and
+      limit 15. Use offset for the later pages. Then open with read_resource, by its uri, every email in the
+      Inbox except automatic ones. Automatic means that the sender's address contains one of
+      {automatic_senders}, or that the subject starts with one of {automatic_subjects}.
+    """
+).strip()
+_READ_SLACK: ty.Final = textwrap.dedent(
+    """
+    - Slack: make each of these searches with include_context false, response_format detailed, sort timestamp
+      and limit 20. Use cursor for the later pages, up to {max_pages} pages each.
+    {searches}
+      Then open the thread of every message that mentions the user or was sent to them and that they didn't
+      write, and of anything they sent in which they promised something or others may have asked for more
+      since. To open a thread, give slack_read_thread the channel's id and, as message_ts, the thread_ts in
+      the message's permalink. If the link has no thread_ts but the message has a Reply count, give its own
+      Message_ts. With neither, the message has no thread to open.
+    """
+).strip()
+_WITH_DMS: ty.Final = """\
+  - keywords ["<@{me}>"], filters "{after}"
+  - filters "to:<@{me}> {after}", channel_types "im,mpim"
+  - filters "from:<@{me}> {after}\""""
+_WITHOUT_DMS: ty.Final = """\
+  - keywords ["<@{me}>"], filters "{after}", channel_types "{channels}"
+  - filters "from:<@{me}> {after}", channel_types "{channels}"
+  The user doesn't let you read direct messages. Give that channel_types with every Slack search you make, and
+  open a thread only after the search that found it has answered."""
 _READ_THE_REST: ty.Final = textwrap.dedent(
     """
     An earlier run looked for what still needs the user in their Slack and Outlook, and skipped some of what it
-    had to open. It is {now:%A %Y-%m-%d %H:%M} ({now:%Z}). The user is Slack user {me}. Load the tools you need
-    with ToolSearch: {tool_names}.
+    had to open. It is {now:%A %Y-%m-%d %H:%M} ({now:%Z}). The user is the person the connectors are signed in
+    as{me}. Load the tools you need with ToolSearch: {tool_names}.
 
     Open every one of these, each to its last page:
     {unopened}
@@ -78,7 +97,7 @@ _READ_THE_REST: ty.Final = textwrap.dedent(
     - a settled entry that revises a finding reported as open, if they show it has happened
     To revise a finding, put its n in revises and keep its source and source_id. Give one answer for each
     finding you revise, and leave out those that stay as they are.
-    Before you keep an item, look in Slack, the mail and the calendar for a sign that it has happened.
+    Before you keep an item, search for a sign that it has happened.{limits}
     Returning nothing is a fine answer.
 
     {how_to_answer}
@@ -95,7 +114,7 @@ _HOW_TO_ANSWER: ty.Final = textwrap.dedent(
     - source: where it was asked, slack or email
     - source_id: the message in which it was asked or promised. For Slack, the channel's id, a slash and the
       Message_ts, such as C0123ABCD/1700000000.000200. For email, its uri. Copy it character by character
-      from a search result, since anything else can't be linked.
+      from what a tool returned, since anything else can't be linked.
     - kind: ask (put to the user directly), approval (a form, a sign-off or access to grant), group_ask
       (put to several people, any of whom could answer) or promise (something the user said they would do)
     - title: what the user would do, in your own words, starting with a verb, at most 10 words
@@ -276,28 +295,83 @@ def _items(
     ]
 
 
-def _ask(prompt: str, schema: dict[str, ty.Any]) -> claude.Answer[_Findings]:
+def _ask(prompt: str, schema: dict[str, ty.Any], access: ty.Sequence[str]) -> claude.Answer[_Findings]:
     return claude.ask(
         prompt,
         system_prompt=_SYSTEM_PROMPT,
         schema=schema,
         model=_MODEL,
         parse=_parse,
-        access=connectors.access(),
+        access=access,
         timeout_seconds=_TIMEOUT_SECONDS,
         max_attempts=_MAX_ATTEMPTS,
     )
 
 
+def _within(findings: _Findings, reach: connectors.Reach) -> _Findings:
+    """Without what Claude says it found in a source that it couldn't read."""
+    is_read: dict[_Source, bool] = {"slack": reach.slack, "email": reach.outlook}
+    kept = _Findings(
+        [item for item in findings.items if is_read[item.source]],
+        [settled for settled in findings.settled if is_read[settled.source]],
+    )
+    if n_left_out := len(findings.all()) - len(kept.all()):
+        logger.warning("left out %d findings from a source that wasn't read", n_left_out)
+    return kept
+
+
+def _find_prompt(
+    now: dt.datetime, window: coverage.Window, reach: connectors.Reach, slack_user_id: str
+) -> str:
+    read_slack = _READ_SLACK.format(
+        max_pages=_MAX_PAGES,
+        searches=(_WITH_DMS if reach.slack_dms else _WITHOUT_DMS).format(
+            me=slack_user_id, after=window.slack_after, channels=connectors.CHANNELS_ONLY
+        ),
+    )
+    read_outlook = _READ_OUTLOOK.format(
+        starts=window.starts.isoformat(),
+        ends=window.ends.isoformat(),
+        automatic_senders=", ".join(coverage.AUTOMATIC_SENDERS),
+        automatic_subjects=", ".join(coverage.AUTOMATIC_SUBJECTS),
+    )
+    return _FIND.format(
+        now=now,
+        me=f", Slack user {slack_user_id}" if reach.slack else "",
+        tool_names=", ".join(reach.tools),
+        steps="\n".join(
+            [*([read_outlook] if reach.outlook else []), *([read_slack] if reach.slack else [])]
+        ),
+        how_to_answer=_HOW_TO_ANSWER,
+    )
+
+
 def _read_the_rest(
-    first: claude.Answer[_Findings], now: dt.datetime, window: coverage.Window, slack_user_id: str
+    first: claude.Answer[_Findings],
+    now: dt.datetime,
+    window: coverage.Window,
+    reach: connectors.Reach,
+    slack_user_id: str,
+    access: ty.Sequence[str],
 ) -> claude.Answer[_Findings]:
     """Have what Claude skipped opened too. It skips some on most runs, however firmly it is told not to."""
     findings, calls = first.value, first.tool_calls
-    threads = coverage.unread_threads(
-        calls, window, user_id=slack_user_id, source_ids=findings.source_ids("slack")
+    threads = (
+        coverage.unread_threads(
+            calls,
+            window,
+            user_id=slack_user_id,
+            source_ids=findings.source_ids("slack"),
+            with_dms=reach.slack_dms,
+        )
+        if reach.slack
+        else {}
     )
-    emails = coverage.unopened_emails(calls, window, source_ids=findings.source_ids("email"))
+    emails = (
+        coverage.unopened_emails(calls, window, source_ids=findings.source_ids("email"))
+        if reach.outlook
+        else []
+    )
     if not threads and not emails:
         return first
 
@@ -324,13 +398,17 @@ def _read_the_rest(
         second = _ask(
             _READ_THE_REST.format(
                 now=now,
-                me=slack_user_id,
-                tool_names=", ".join(connectors.READ_TOOLS),
+                me=f", Slack user {slack_user_id}" if reach.slack else "",
+                limits=""
+                if reach.slack_dms or not reach.slack
+                else f' Give channel_types "{connectors.CHANNELS_ONLY}" with every Slack search.',
+                tool_names=", ".join(reach.tools),
                 unopened="\n".join(unopened),
                 reported=json.dumps(reported, ensure_ascii=False),
                 how_to_answer=_HOW_TO_ANSWER,
             ),
             _SECOND_RUN,
+            access,
         )
     except Exception:
         logger.exception("what Claude skipped couldn't be read")
@@ -347,43 +425,49 @@ def _read_the_rest(
         return thread in threads and thread not in still_unread
 
     return claude.Answer(
-        _merge(findings, second.value, was_read),
+        _merge(findings, _within(second.value, reach), was_read),
         first.cost_usd + second.cost_usd,
         (*calls, *second.tool_calls),
     )
 
 
-def gather(now: dt.datetime, *, look_back_days: int, next_workday: dt.date, slack_user_id: str) -> Messages:
+def gather(
+    now: dt.datetime,
+    *,
+    look_back_days: int,
+    next_workday: dt.date,
+    reach: connectors.Reach,
+    slack_user_id: str,
+) -> Messages:
+    """A source out of `reach` comes back empty and fully covered; leaving it off the page is the caller's job."""
+    connectors.check_claude_version()
     today = now.date()
     window = coverage.window(today - dt.timedelta(days=look_back_days), next_workday)
-    first = _ask(
-        _FIND.format(
-            now=now,
-            me=slack_user_id,
-            starts=window.starts.isoformat(),
-            ends=window.ends.isoformat(),
-            slack_after=window.slack_after,
-            max_pages=_MAX_PAGES,
-            tool_names=", ".join(connectors.READ_TOOLS),
-            automatic_senders=", ".join(coverage.AUTOMATIC_SENDERS),
-            automatic_subjects=", ".join(coverage.AUTOMATIC_SUBJECTS),
-            how_to_answer=_HOW_TO_ANSWER,
-        ),
-        _FIRST_RUN,
-    )
-    findings, cost_usd, calls = _read_the_rest(first, now, window, slack_user_id)
+    with tempfile.TemporaryDirectory(prefix="morning-brief-") as scratch_dir:
+        access = connectors.access(reach, Path(scratch_dir) / "seen-channels")
+        first = _ask(_find_prompt(now, window, reach, slack_user_id), _FIRST_RUN, access)
+        first = first._replace(value=_within(first.value, reach))
+        findings, cost_usd, calls = _read_the_rest(first, now, window, reach, slack_user_id, access)
 
     ranked = sorted(findings.items, key=lambda item: _rank(item, due_soon=next_workday))
     asks = [item for item in ranked if item.kind != "promise"]
     slack_ids, email_ids = findings.source_ids("slack"), findings.source_ids("email")
+    slack_coverage, email_coverage, calendar_coverage = (coverage.Coverage(),) * 3
+    if reach.slack:
+        slack_coverage = coverage.slack(
+            calls, window, user_id=slack_user_id, source_ids=slack_ids, with_dms=reach.slack_dms
+        )
+    if reach.outlook:
+        email_coverage = coverage.email(calls, window, source_ids=email_ids)
+        calendar_coverage = coverage.calendar(calls, window)
     return Messages(
         slack=_items([item for item in asks if item.source == "slack"], calls, today),
         promises=_items([item for item in ranked if item.kind == "promise"], calls, today),
         email=_items([item for item in asks if item.source == "email"], calls, today),
         events=calendar.events(calls),
         settled=tuple(Settled(settled.title, settled.evidence) for settled in findings.settled),
-        slack_coverage=coverage.slack(calls, window, user_id=slack_user_id, source_ids=slack_ids),
-        email_coverage=coverage.email(calls, window, source_ids=email_ids),
-        calendar_coverage=coverage.calendar(calls, window),
+        slack_coverage=slack_coverage,
+        email_coverage=email_coverage,
+        calendar_coverage=calendar_coverage,
         cost_usd=cost_usd,
     )

@@ -31,8 +31,8 @@ _SCHEMA: ty.Final = {
 }
 
 
-def without_claude(day: Day) -> str:
-    if day.failure or day.incomplete:
+def without_claude(day: Day | None) -> str:
+    if day is None or day.failure or day.incomplete:
         return "Here is what needs you."
     if not day.meetings:
         return "No meetings today."
@@ -47,15 +47,18 @@ def _parse(answer: dict[str, ty.Any]) -> str:
     return headline
 
 
-def _describe(day: Day, sections: ty.Iterable[Section]) -> str:
-    meetings = [f"- {m.start:%-I:%M %p} to {m.end:%-I:%M %p}: {m.title}" for m in day.meetings]
+def _describe(day: Day | None, sections: ty.Iterable[Section]) -> str:
+    meetings = (
+        [f"- {m.start:%-I:%M %p} to {m.end:%-I:%M %p}: {m.title}" for m in day.meetings] if day else []
+    )
+    is_all = day is not None and not (day.failure or day.incomplete)
     return "\n".join(
         [
             "Meetings today:",
             *(
-                meetings or ["- none"]
-                if not (day.failure or day.incomplete)
-                else [*meetings, "- maybe others"]
+                (meetings or ["- none"])
+                if is_all
+                else [*meetings, "- you can't see them all, so don't guess"]
             ),
             *(
                 line
@@ -66,7 +69,7 @@ def _describe(day: Day, sections: ty.Iterable[Section]) -> str:
     )
 
 
-def write(day: Day, sections: ty.Iterable[Section]) -> claude.Answer[str]:
+def write(day: Day | None, sections: ty.Iterable[Section]) -> claude.Answer[str]:
     return claude.ask(
         _describe(day, sections),
         system_prompt=_SYSTEM_PROMPT,

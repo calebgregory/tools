@@ -1,12 +1,10 @@
-import plistlib
 from pathlib import Path
 
 import argh
 import pytest
-
 from tools.vault.share import (
+    _agent,
     _dest_in_work_vault,
-    _render_agent_plist,
     _ResolvedShare,
     _share_state,
     _sync_share,
@@ -89,8 +87,7 @@ def test_dest_in_work_vault_refuses_a_path_outside_the_vault(tmp_path: Path) -> 
 
 
 def test_agent_watches_every_path_and_runs_sync(tmp_path: Path) -> None:
-    plist = plistlib.loads(_render_agent_plist(Path("/bin/share-to-relay"), [tmp_path / "a", tmp_path / "b"]))
+    agent = _agent([tmp_path / "a", tmp_path / "b"])
 
-    assert plist["ProgramArguments"] == ["/bin/share-to-relay", "sync"]
-    assert plist["WatchPaths"] == [str(tmp_path / "a"), str(tmp_path / "b")]
-    assert plist["RunAtLoad"] is True
+    assert (agent.label, agent.arguments) == ("local.share-to-relay", ("sync",))
+    assert agent.starts == {"WatchPaths": [str(tmp_path / "a"), str(tmp_path / "b")], "RunAtLoad": True}

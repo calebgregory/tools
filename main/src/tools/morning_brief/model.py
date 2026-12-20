@@ -54,10 +54,11 @@ class Settled:
 class Brief:
     made_at: dt.datetime
     headline: str
-    day: Day
-    slack: Section
-    email: Section
-    github: Section
+    day: Day | None
+    slack: Section | None
+    email: Section | None
+    github: Section | None
+    """These are None when the user's settings leave the source out."""
     dont_forget: Section
     settled: tuple[Settled, ...] = ()
     """Not on the page; kept so a wrongly dropped item can be found."""
@@ -68,6 +69,10 @@ def to_json(brief: Brief) -> str:
     return json.dumps(
         dataclasses.asdict(brief), default=dt.datetime.isoformat, indent=2, ensure_ascii=False
     )
+
+
+def _optional[T](read: ty.Callable[[dict[str, ty.Any]], T], data: dict[str, ty.Any] | None) -> T | None:
+    return None if data is None else read(data)
 
 
 def _section(data: dict[str, ty.Any]) -> Section:
@@ -89,17 +94,19 @@ def _meeting(data: dict[str, ty.Any]) -> Meeting:
     )
 
 
+def _day(data: dict[str, ty.Any]) -> Day:
+    return Day(tuple(map(_meeting, data["meetings"])), data["failure"], data["incomplete"])
+
+
 def from_json(text: str) -> Brief:
     data = json.loads(text)
     return Brief(
         made_at=dt.datetime.fromisoformat(data["made_at"]),
         headline=data["headline"],
-        day=Day(
-            tuple(map(_meeting, data["day"]["meetings"])), data["day"]["failure"], data["day"]["incomplete"]
-        ),
-        slack=_section(data["slack"]),
-        email=_section(data["email"]),
-        github=_section(data["github"]),
+        day=_optional(_day, data["day"]),
+        slack=_optional(_section, data["slack"]),
+        email=_optional(_section, data["email"]),
+        github=_optional(_section, data["github"]),
         dont_forget=_section(data["dont_forget"]),
         settled=tuple(Settled(**settled) for settled in data["settled"]),
         cost_usd=data["cost_usd"],

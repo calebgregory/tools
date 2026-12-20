@@ -34,11 +34,19 @@ def more(cursor: str) -> str:
     return f"For the next page of results use cursor `{cursor}`\n"
 
 
+def slack_reply(ts: str, *, author: str = "U2", text: str = "hi") -> str:
+    quoted = "\n".join(f"> {line}" for line in text.split("\n"))
+    return f"--- Reply ---\nFrom: ana <ana@example.com> ({author})\nTime: x\nMessage TS: {ts}\n{quoted}\n\n"
+
+
 def slack_thread(
-    channel: str, ts: str, *, info: str = "", failed: bool = False, **asked: ty.Any
+    channel: str, ts: str, *replies: str, info: str = "", failed: bool = False, **asked: ty.Any
 ) -> ToolCall:
     text = json.dumps(
-        {"messages": "m", "pagination_info": info or "There are no more messages in this thread.\n"}
+        {
+            "messages": "".join(replies),
+            "pagination_info": info or "There are no more messages in this thread.\n",
+        }
     )
     return ToolCall(
         connectors.SLACK_THREAD, {"channel_id": channel, "message_ts": ts, **asked}, (text,), failed

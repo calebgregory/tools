@@ -5,10 +5,19 @@ import zoneinfo
 
 import pytest
 from tools.claude import ToolCall
-from tools.morning_brief import connectors, coverage
+from tools.morning_brief import connectors, coverage, links
 from tools.morning_brief.coverage import Coverage
 
-from .connector_results import email, more, opened, outlook_page, slack_page, slack_record, slack_thread
+from .connector_results import (
+    email,
+    more,
+    opened,
+    outlook_page,
+    slack_page,
+    slack_record,
+    slack_reply,
+    slack_thread,
+)
 
 _NEW_YORK = zoneinfo.ZoneInfo("America/New_York")
 _WINDOW = coverage.window(dt.date(2026, 12, 12), dt.date(2026, 12, 21), _NEW_YORK)
@@ -24,8 +33,8 @@ _PART: dict[str, dict[str, ty.Any]] = {
 _MENTION, _TO, _FROM = (slack_page(**asked) for asked in _PART.values())
 
 
-def _slack(*calls: ToolCall, source_ids: ty.Collection[str] = ()) -> Coverage:
-    return coverage.slack(calls, _WINDOW, user_id="U1", source_ids=source_ids)
+def _slack(*calls: ToolCall, source_ids: ty.Collection[str] = (), with_dms: bool = True) -> Coverage:
+    return coverage.slack(calls, _WINDOW, user_id="U1", source_ids=source_ids, with_dms=with_dms)
 
 
 def _folder(name: str, *emails: str, **kwargs: ty.Any) -> ToolCall:
@@ -91,7 +100,9 @@ def test_a_search_made_again_in_full_counts() -> None:
 
 
 def test_three_searches_for_somebody_else_are_not_the_users() -> None:
-    assert coverage.slack([_MENTION, _TO, _FROM], _WINDOW, user_id="U2", source_ids=[]).failure
+    assert coverage.slack(
+        [_MENTION, _TO, _FROM], _WINDOW, user_id="U2", source_ids=[], with_dms=True
+    ).failure
 
 
 def test_a_message_cannot_imitate_the_next_page_notice() -> None:
@@ -273,3 +284,27 @@ def test_an_email_the_tool_withheld_is_accounted_for() -> None:
 
     assert _email(_folder("Inbox", withheld, total=1), _folder("Sent Items")) == Coverage()
     assert "your inbox" in _email(_folder("Inbox", withheld, total=2), _folder("Sent Items")).incomplete
+
+
+def test_without_direct_messages_two_searches_of_channels_are_enough() -> None:
+    where: dict[str, ty.Any] = {"channel_types": connectors.CHANNELS_ONLY}
+    mention, sent = slack_page(**_PART["mention"], **where), slack_page(**_PART["from"], **where)
+
+    assert _slack(mention, sent, with_dms=False) == Coverage()
+    assert "the messages you sent" in _slack(mention, with_dms=False).incomplete
+    assert _slack(_MENTION, _FROM, with_dms=False).failure  # these didn't leave direct messages out
+
+
+def test_a_reply_claude_read_in_a_thread_is_a_known_message() -> None:
+    reply, other = "1600000000.000777", "1600000000.000888"
+    imitation = slack_reply(other)  # quoted, as part of a message, it isn't one
+    mention = slack_page(slack_record("C1", _TS, root=_ROOT), **_PART["mention"])
+    calls = [mention, _TO, _FROM, slack_thread("C1", _ROOT, slack_reply(reply, text=imitation))]
+
+    source = coverage.slack_source(calls, f"C1/{reply}")
+
+    assert source is not None and source.author_id == "U2"
+    assert source.link == f"https://acme.slack.com/archives/C1/p1600000000000777?thread_ts={_ROOT}&cid=C1"
+    assert links.allowed(source.link) == source.link
+    assert coverage.slack_source(calls, f"C1/{other}") is None
+    assert _slack(*calls, source_ids=[f"C1/{reply}"]) == Coverage()

@@ -141,8 +141,18 @@ def _first_run(*items: messages._Found) -> claude.Answer[messages._Findings]:
     return claude.Answer(messages._Findings([*items], []), 1.0, calls)
 
 
-def _gather() -> messages.Messages:
-    return messages.gather(_NOW, look_back_days=5, next_workday=dt.date(2026, 12, 21), slack_user_id="U1")
+_EVERYTHING = connectors.Reach(slack=True, slack_dms=True, outlook=True)
+
+
+@pytest.fixture(autouse=True)
+def _any_claude_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(connectors, "check_claude_version", lambda: None)
+
+
+def _gather(reach: connectors.Reach = _EVERYTHING) -> messages.Messages:
+    return messages.gather(
+        _NOW, look_back_days=5, next_workday=dt.date(2026, 12, 21), reach=reach, slack_user_id="U1"
+    )
 
 
 def test_what_claude_skipped_is_read_in_a_second_run(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -150,7 +160,7 @@ def test_what_claude_skipped_is_read_in_a_second_run(monkeypatch: pytest.MonkeyP
     second = claude.Answer(messages._Findings([item], []), 0.25, (slack_thread("C1", _ROOT),))
     answers, prompts = iter([_first_run(), second]), []
 
-    def ask(prompt: str, _schema: object) -> claude.Answer[messages._Findings]:
+    def ask(prompt: str, *_: object) -> claude.Answer[messages._Findings]:
         prompts.append(prompt)
         return next(answers)
 
@@ -201,7 +211,7 @@ def test_one_run_is_enough_when_claude_skipped_nothing(monkeypatch: pytest.Monke
 def test_a_second_run_that_fails_leaves_the_first_marked_incomplete(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def ask(prompt: str, _schema: object) -> claude.Answer[messages._Findings]:
+    def ask(prompt: str, *_: object) -> claude.Answer[messages._Findings]:
         if "An earlier run" in prompt:
             raise RuntimeError("no usable answer")
         return _first_run()
@@ -220,3 +230,62 @@ def test_the_sources_of_settled_candidates_are_kept_too() -> None:
     findings = messages._parse({"items": [item], "settled": [_settled(source="email")._asdict()]})
 
     assert findings.source_ids("slack") == {"C1/1.0"} and findings.source_ids("email") == {"C1/1.0"}
+
+
+@pytest.mark.parametrize(
+    ("reach", "present", "absent"),
+    [
+        (_EVERYTHING, ["im,mpim", "Email:", "Calendar:", "Slack:"], ["doesn't let you read direct"]),
+        (
+            _EVERYTHING._replace(slack_dms=False),
+            ["doesn't let you read direct", connectors.CHANNELS_ONLY],
+            ["im,mpim"],
+        ),
+        (
+            _EVERYTHING._replace(outlook=False),
+            ["Slack:", "Slack user U1"],
+            ["Email:", "Calendar:", "outlook"],
+        ),
+        (_EVERYTHING._replace(slack=False), ["Email:", "Calendar:"], ["- Slack:", "U1", "slack_search"]),
+    ],
+    ids=["everything", "no direct messages", "no Outlook", "no Slack"],
+)
+def test_claude_is_asked_to_read_only_what_the_settings_allow(
+    reach: connectors.Reach, present: list[str], absent: list[str]
+) -> None:
+    window = coverage.window(dt.date(2026, 12, 12), dt.date(2026, 12, 21))
+
+    prompt = messages._find_prompt(_NOW, window, reach, "U1")
+
+    assert [text for text in present if text not in prompt] == []
+    assert [text for text in absent if text in prompt] == []
+
+
+def test_a_source_that_is_not_read_is_not_called_incomplete(monkeypatch: pytest.MonkeyPatch) -> None:
+    first = _first_run()
+    outlook_calls = tuple(call for call in first.tool_calls if call.name != connectors.SLACK_SEARCH)
+    monkeypatch.setattr(messages, "_ask", lambda *_: first._replace(tool_calls=outlook_calls))
+
+    result = _gather(_EVERYTHING._replace(slack=False))
+
+    assert (result.slack_coverage, result.email_coverage) == (coverage.Coverage(), coverage.Coverage())
+
+
+@pytest.mark.parametrize(
+    ("reach", "left_out"),
+    [(_EVERYTHING._replace(outlook=False), "email"), (_EVERYTHING._replace(slack=False), "slack")],
+)
+def test_findings_from_a_source_that_was_not_read_are_left_out(
+    reach: connectors.Reach, left_out: messages._Source, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sources: tuple[messages._Source, ...] = ("slack", "email")
+    found = messages._Findings(
+        [_found(source=source, kind="promise", title=source) for source in sources],
+        [_settled(source=source, title=source) for source in sources],
+    )
+    monkeypatch.setattr(messages, "_ask", lambda *_: claude.Answer(found, 0.0))
+
+    result = _gather(reach)
+
+    assert [item.title for item in result.promises] == [s for s in sources if s != left_out]
+    assert [settled.title for settled in result.settled] == [s for s in sources if s != left_out]
