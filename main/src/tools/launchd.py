@@ -30,10 +30,12 @@ class Agent(ty.NamedTuple):
     """The launchd.plist keys that say when it runs, such as `StartInterval` or `WatchPaths`."""
     path: str = ""
     """PATH for the command; launchd's own when empty."""
+    name: str = ""
+    """Names the agent and its log, for a second agent of one command; the command's name when empty."""
 
     @property
     def label(self) -> str:
-        return f"local.{self.command}"
+        return f"local.{self.name or self.command}"
 
     @property
     def plist_path(self) -> Path:
@@ -41,7 +43,7 @@ class Agent(ty.NamedTuple):
 
     @property
     def log_path(self) -> Path:
-        return _LOGS_DIR / f"{self.command}.log"
+        return _LOGS_DIR / f"{self.name or self.command}.log"
 
 
 def render_plist(agent: Agent, executable: Path) -> bytes:

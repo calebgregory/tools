@@ -1,4 +1,6 @@
 import datetime as dt
+import html
+import re
 import typing as ty
 
 from tools.morning_brief.model import Brief, Day, Meeting, Section
@@ -12,6 +14,17 @@ def meeting(title: str, start: str, end: str) -> Meeting:
         for clock in (start, end)
     )
     return Meeting(title, starts, ends, "https://outlook.office365.com/owa/?itemid=1")
+
+
+def titles(page_html: str, *, checked: bool) -> list[str]:
+    """The titles of the items a page shows, checked off or not."""
+    items = re.findall(
+        r'<li( class="checked")?>\s*(?:<input [^>]*>\s*)?<span class="n">\d+</span>\s*'
+        r'<div class="title">(?:<a [^>]*>)?(.*?)(?:</a>)?</div>',
+        page_html,
+        re.DOTALL,
+    )
+    return [html.unescape(title) for is_checked, title in items if bool(is_checked) == checked]
 
 
 def brief(**overrides: ty.Any) -> Brief:

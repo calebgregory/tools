@@ -146,6 +146,8 @@ class MorningBriefConfig:
     """When a scheduled brief is made, in this machine's time zone, on your workdays."""
     notify: bool = True
     """Whether a scheduled brief ends in a macOS notification."""
+    port: int = 8765
+    """The port, on 127.0.0.1, of the server that shows the page with a checkbox on each item."""
 
 
 @dataclass
@@ -214,6 +216,7 @@ def load_env() -> EnvTomlConfig | None:
         scheduled=brief_data.get("scheduled", default_brief.scheduled),
         at=brief_data.get("at", default_brief.at),
         notify=brief_data.get("notify", default_brief.notify),
+        port=brief_data.get("port", default_brief.port),
     )
 
     watch_data = data.get("slack", {}).get("watch", {})

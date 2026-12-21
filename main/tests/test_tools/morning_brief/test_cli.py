@@ -9,11 +9,11 @@ import argh
 import pytest
 from tools import env
 from tools.claude import Answer
-from tools.morning_brief import cli, github, headline, messages, model, mutes, page, schedule, todos
+from tools.morning_brief import cli, github, headline, messages, model, mutes, page, schedule, server, todos
 from tools.morning_brief.coverage import Coverage
 from tools.morning_brief.model import Item, Section
 
-from .shared import MADE_AT, brief
+from .shared import MADE_AT, brief, titles
 
 
 def _config(tmp_path: Path, *, slack_user_id: str = "U1", **settings: ty.Any) -> env.EnvTomlConfig:
@@ -403,7 +403,7 @@ def _saved(config: env.EnvTomlConfig, *items: Item) -> Path:
     return pages_dir
 
 
-def test_muting_hides_an_item_on_the_page_at_once(
+def test_muting_checks_an_item_off_on_the_page_at_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     config = _config(tmp_path)
@@ -423,13 +423,30 @@ def test_muting_hides_an_item_on_the_page_at_once(
     cli.muted()
 
     page_now = (pages_dir / "latest.html").read_text()
-    assert "Review A" in page_now and "Fix B" not in page_now
+    assert titles(page_now, checked=True) == ["Fix B"]
+    assert titles(page_now, checked=False) == ["Review A", "Unknown"]
     assert "1  Fix B  (since" in capsys.readouterr().out
 
     cli.unmute(1)
 
-    assert "Fix B" in (pages_dir / "latest.html").read_text()
+    assert titles((pages_dir / "latest.html").read_text(), checked=True) == []
     assert mutes.load(mutes.path(pages_dir)).by_key == {}
+
+
+def test_the_next_brief_hides_what_was_checked_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(config, Item("Fix B", "d", key="mine:b", version="1"))
+    cli.mute(1)
+    unchanged = brief(
+        made_at=dt.datetime.now().astimezone() + dt.timedelta(seconds=1),
+        github=Section("GitHub", (Item("Fix B", "d", key="mine:b", version="1"),)),
+    )
+    monkeypatch.setattr(cli, "_gather", lambda *_: unchanged)
+
+    cli.morning_brief()
+
+    assert "Fix B" not in (pages_dir / "latest.html").read_text()
 
 
 def test_a_new_brief_brings_back_what_has_moved_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -516,7 +533,7 @@ def test_a_mute_that_cannot_be_drawn_changes_nothing(
     assert after_failure == mutes.NONE
 
     assert mutes.load(mutes.path(pages_dir)).by_key.keys() == {"k1"}
-    assert "Item 1" not in (pages_dir / "latest.html").read_text()
+    assert titles((pages_dir / "latest.html").read_text(), checked=True) == ["Item 1"]
 
 
 def test_a_page_left_behind_by_a_mute_is_drawn_again(
@@ -546,7 +563,7 @@ def test_a_page_left_behind_by_a_mute_is_drawn_again(
 
     cli.run_if_due()
 
-    assert "Item 1" not in (pages_dir / "latest.html").read_text()
+    assert titles((pages_dir / "latest.html").read_text(), checked=True) == ["Item 1"]
 
 
 def test_a_page_and_the_brief_it_shows_cannot_part(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -567,7 +584,7 @@ def test_a_page_and_the_brief_it_shows_cannot_part(tmp_path: Path, monkeypatch: 
     cli.run_if_due()
     cli.mute(1)
 
-    assert "Today's" not in (pages_dir / "latest.html").read_text()
+    assert titles((pages_dir / "latest.html").read_text(), checked=True) == ["Today's"]
     assert list(mutes.load(mutes.path(pages_dir)).by_key) == ["new"]
 
 
@@ -608,4 +625,123 @@ def test_mute_hides_an_item_whose_old_mute_is_still_on_disk(
 
     cli.mute(1)
 
-    assert "Fix B" not in (pages_dir / "latest.html").read_text()
+    assert titles((pages_dir / "latest.html").read_text(), checked=True) == ["Fix B"]
+
+
+def test_checking_an_item_mutes_it_and_unchecking_unmutes_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(config, Item("Fix B", "d", key="mine:b", version="1"))
+    settings = config.morning_brief
+
+    for _ in range(2):  # a check sent twice, as a retry would
+        cli._set_checked(settings, made_at=MADE_AT, number=1, checked=True)
+    checked_page = (pages_dir / "latest.html").read_text()
+    muted = mutes.load(mutes.path(pages_dir))
+    for _ in range(2):
+        cli._set_checked(settings, made_at=MADE_AT, number=1, checked=False)
+
+    assert titles(checked_page, checked=True) == ["Fix B"]
+    assert [(each.key, each.number) for each in muted.by_key.values()] == [("mine:b", 1)]
+    assert mutes.load(mutes.path(pages_dir)).by_key == {}
+    assert titles((pages_dir / "latest.html").read_text(), checked=False) == ["Fix B"]
+
+
+def test_a_check_from_an_older_page_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(config, Item("Fix B", "d", key="mine:b", version="1"))
+
+    with pytest.raises(server.Refused, match="reload the page"):
+        cli._set_checked(
+            config.morning_brief, made_at=MADE_AT - dt.timedelta(days=1), number=1, checked=True
+        )
+
+    assert mutes.load(mutes.path(pages_dir)) == mutes.NONE
+
+
+@pytest.mark.parametrize("number", [2, 9], ids=["an item without a key", "a number not on the page"])
+def test_only_an_item_that_can_be_muted_can_be_checked(
+    number: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    _saved(config, Item("Fix B", "d", key="mine:b", version="1"), Item("Unknown", "d"))
+
+    with pytest.raises(server.Refused, match=f"item {number} can't be checked off"):
+        cli._set_checked(config.morning_brief, made_at=MADE_AT, number=number, checked=True)
+
+
+def test_nothing_is_checked_while_a_run_is_making_the_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    _saved(config, Item("Fix B", "d", key="mine:b", version="1"))
+
+    with (
+        cli._only_run(config.morning_brief.pages_dir),
+        pytest.raises(server.Refused, match="another run"),
+    ):
+        cli._set_checked(config.morning_brief, made_at=MADE_AT, number=1, checked=True)
+
+
+@pytest.mark.parametrize("checked", [True, False], ids=["a check", "an uncheck"])
+def test_a_retry_draws_the_page_that_a_failed_write_left_behind(
+    checked: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(config, Item("Fix B", "d", key="mine:b", version="1"))
+    settings = config.morning_brief
+    if not checked:
+        cli._set_checked(settings, made_at=MADE_AT, number=1, checked=True)
+    real_draw = cli._draw
+
+    def page_fails(*_: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(cli, "_draw", page_fails)
+    with pytest.raises(OSError):
+        cli._set_checked(settings, made_at=MADE_AT, number=1, checked=checked)
+    monkeypatch.setattr(cli, "_draw", real_draw)
+    cli._set_checked(settings, made_at=MADE_AT, number=1, checked=checked)
+
+    assert titles((pages_dir / "latest.html").read_text(), checked=checked) == ["Fix B"]
+    assert [each.number for each in mutes.load(mutes.path(pages_dir)).by_key.values()] == (
+        [1] if checked else []
+    )
+
+
+def test_install_draws_the_last_page_with_checkboxes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(config, Item("Fix B", "d", key="mine:b", version="1"))
+    latest = pages_dir / "latest.html"
+    latest.write_text(latest.read_text().replace(server.TOKEN_SLOT, ""))  # drawn before checkboxes
+    installed: list[str] = []
+    monkeypatch.setattr(cli.launchd, "install", lambda agent: installed.append(agent.label))
+
+    cli.install()
+
+    assert installed == ["local.morning-brief", "local.morning-brief-server"]
+    assert server.TOKEN_SLOT in latest.read_text()
+
+
+def test_install_while_a_run_holds_the_page_says_how_to_add_checkboxes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A scheduled start that has nothing to do holds the lock too, so nothing may draw the page."""
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(config, Item("Fix B", "d", key="mine:b", version="1"))
+    monkeypatch.setattr(cli.launchd, "install", lambda _agent: None)
+
+    with cli._only_run(pages_dir):
+        cli.install()
+
+    assert "run `morning-brief --redraw`" in capsys.readouterr().out

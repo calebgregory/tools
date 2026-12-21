@@ -93,6 +93,13 @@ def hides(mutes: Mutes, item: Item) -> bool:
     return mute is not None and not _has_moved_on(item.version, mute.version)
 
 
+def muted_since(mutes: Mutes, item: Item, at: dt.datetime) -> bool:
+    """Whether the item is hidden by a mute made at or after `at`. The page of a brief made then shows such an
+    item checked off, not hidden, so that it can be unchecked."""
+    mute = mutes.by_key.get(item.key) if item.key else None
+    return mute is not None and hides(mutes, item) and mute.muted_at >= at
+
+
 def mute(mutes: Mutes, item: Item, now: dt.datetime) -> Mutes:
     if hides(mutes, item):
         return mutes  # already hidden; a mute for an older version is replaced below, with a new number

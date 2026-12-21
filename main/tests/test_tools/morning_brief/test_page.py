@@ -1,9 +1,10 @@
 import dataclasses
+import datetime as dt
 
 from tools.morning_brief import model, mutes, page
 from tools.morning_brief.model import Day, Item, Section, Settled
 
-from .shared import MADE_AT, brief, meeting
+from .shared import MADE_AT, brief, meeting, titles
 
 
 def test_a_saved_brief_draws_the_same_page() -> None:
@@ -27,7 +28,7 @@ def test_text_from_other_people_cannot_become_markup() -> None:
         brief(slack=Section("Slack", (Item("<script>x</script>", "<b>"),))), items_per_category=5
     )
 
-    assert "<script>" not in html
+    assert "<script>x" not in html
     assert "&lt;script&gt;" in html
 
 
@@ -109,7 +110,7 @@ def test_an_item_keeps_its_number_whatever_is_muted_or_shown() -> None:
         github=Section("GitHub", (item("g1"), item("g2"), item("g3"))),
         dont_forget=Section("Don’t forget", (item("d1"),)),
     )
-    muted = mutes.mute(mutes.NONE, item("g1"), MADE_AT)
+    muted = mutes.mute(mutes.NONE, item("g1"), MADE_AT - dt.timedelta(days=1))
 
     html = page.render(shown, items_per_category=2, mutes=muted)
 
@@ -119,3 +120,29 @@ def test_an_item_keeps_its_number_whatever_is_muted_or_shown() -> None:
     assert '<span class="n">4</span>' in html and '<span class="n">5</span>' in html
     assert ">g1<" not in html and "And 1 more" not in html and "1 muted" in html
     assert '<span class="n">5</span>' not in page.render(shown, items_per_category=1, mutes=muted)
+
+
+def test_an_item_muted_since_the_brief_was_made_shows_checked_off() -> None:
+    def item(name: str) -> Item:
+        return Item(name, "d", key=name, version="1")
+
+    shown = brief(
+        github=Section("GitHub", (item("yesterday's"), item("today's"), item("open"), item("more")))
+    )
+    muted = mutes.mute(mutes.NONE, item("yesterday's"), MADE_AT - dt.timedelta(minutes=1))
+    muted = mutes.mute(muted, item("today's"), MADE_AT + dt.timedelta(minutes=1))
+
+    html = page.render(shown, items_per_category=2, mutes=muted)
+
+    assert titles(html, checked=True) == ["today's"]
+    assert titles(html, checked=False) == ["open"]
+    assert "And 1 more" in html and "1 muted" in html
+
+
+def test_an_item_that_cannot_be_muted_has_no_checkbox() -> None:
+    shown = brief(github=Section("GitHub", (Item("keyed", "d", key="k"), Item("unkeyed", "d"))))
+
+    html = page.render(shown, items_per_category=5)
+
+    assert html.count('<input type="checkbox"') == 1 and 'data-n="1"' in html
+    assert '<meta name="brief-token" content="">' in html  # the server fills it in

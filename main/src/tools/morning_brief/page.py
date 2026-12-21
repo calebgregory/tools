@@ -13,7 +13,7 @@ import jinja2
 from tools.morning_brief import links
 from tools.morning_brief.model import Brief, Item, Meeting, Section
 from tools.morning_brief.mutes import NONE as mutes_none
-from tools.morning_brief.mutes import Mutes
+from tools.morning_brief.mutes import Mutes, muted_since
 from tools.morning_brief.mutes import hides as mute_hides
 
 _HERE: ty.Final = Path(__file__).parent
@@ -105,10 +105,15 @@ def _template() -> jinja2.Template:
     return environment.get_template("page.html.j2")
 
 
+class _Entry(ty.NamedTuple):
+    number: int
+    item: Item
+    checked: bool
+
+
 class _Shown(ty.NamedTuple):
     section: Section
-    entries: list[tuple[int, Item]]
-    """Each with its number on the page."""
+    entries: list[_Entry]
     n_more: int
 
 
@@ -128,12 +133,19 @@ def numbered(brief: Brief) -> dict[int, Item]:
     return dict(enumerate((item for section in sections for item in section.items), 1))
 
 
+def _is_hidden(mutes: Mutes, item: Item, made_at: dt.datetime) -> bool:
+    return mute_hides(mutes, item) and not muted_since(mutes, item, made_at)
+
+
 def _shown(brief: Brief, *, items_per_category: int, mutes: Mutes) -> list[_Shown]:
     number_by_item = {id(item): n for n, item in numbered(brief).items()}
     shown = []
     for section in (s for s in (brief.slack, brief.email, brief.github, brief.dont_forget) if s):
-        visible = [item for item in section.items if not mute_hides(mutes, item)]
-        entries = [(number_by_item[id(item)], item) for item in visible[:items_per_category]]
+        visible = [item for item in section.items if not _is_hidden(mutes, item, brief.made_at)]
+        entries = [
+            _Entry(number_by_item[id(item)], item, muted_since(mutes, item, brief.made_at))
+            for item in visible[:items_per_category]
+        ]
         shown.append(_Shown(section, entries, len(visible) - len(entries)))
     return shown
 
@@ -146,7 +158,12 @@ def render(brief: Brief, *, items_per_category: int, mutes: Mutes | None = None)
         for each in _shown(brief, items_per_category=items_per_category, mutes=mutes)
     }
     columns = ((brief.slack, brief.email), (brief.github, brief.dont_forget))
-    hidden = [item for each in shown.values() for item in each.section.items if mute_hides(mutes, item)]
+    hidden = [
+        item
+        for each in shown.values()
+        for item in each.section.items
+        if _is_hidden(mutes, item, brief.made_at)
+    ]
     return _template().render(
         brief=brief,
         columns=[[shown[section.title] for section in column if section] for column in columns],

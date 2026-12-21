@@ -24,6 +24,7 @@ from tools.morning_brief import (
     mutes,
     page,
     schedule,
+    server,
     todos,
 )
 from tools.morning_brief.model import Brief, Day, Item, Section
@@ -293,7 +294,8 @@ def morning_brief(*, redraw: bool = False, show: bool = False) -> None:
             latest = settings.pages_dir / "latest.html"
     print(latest)
     if show:
-        subprocess.run(["open", str(latest)], check=True)
+        page_url = server.url(settings.port) if server.answers(settings.port) else str(latest)
+        subprocess.run(["open", page_url], check=True)
 
 
 @contextlib.contextmanager
@@ -342,6 +344,44 @@ def _publish(brief: Brief, settings: env.MorningBriefConfig, mutes_now: mutes.Mu
     html = page.render(brief, items_per_category=settings.items_per_category, mutes=mutes_now)
     _write(mutes.path(settings.pages_dir), mutes.to_json(mutes_now))
     _draw(brief, settings, html)
+
+
+def _set_checked(
+    settings: env.MorningBriefConfig, *, made_at: dt.datetime, number: int, checked: bool
+) -> None:
+    """Mutes the item for a check and unmutes it for an uncheck, either of them twice as well as once. A retry
+    also draws a page that a failed write left behind, so that a check acknowledged is a check shown."""
+    try:
+        with _last_brief(settings) as brief:
+            if brief.made_at != made_at:
+                raise server.Refused("a newer brief has been made; reload the page")
+            item = page.numbered(brief).get(number)
+            if item is None or not item.key:
+                raise server.Refused(f"item {number} can't be checked off")
+            mutes_now = mutes.load(mutes.path(settings.pages_dir))
+            if checked:
+                changed = mutes.mute(mutes_now, item, dt.datetime.now().astimezone())
+            else:
+                mute = mutes_now.by_key.get(item.key)
+                changed = mutes.unmute(mutes_now, [mute.number]) if mute else mutes_now
+            if changed != mutes_now:
+                _publish(brief, settings, changed)
+            elif not _is_published(brief, settings.pages_dir):
+                _draw(brief, settings)
+    except argh.CommandError as refusal:
+        raise server.Refused(str(refusal)) from None
+
+
+def serve() -> None:
+    """Show the page on this Mac, with a checkbox on each item that mutes it. The server agent runs this."""
+    settings = env.require_env().morning_brief
+    server.run(
+        settings.pages_dir / "latest.html",
+        settings.port,
+        lambda *, made_at, number, checked: _set_checked(
+            settings, made_at=made_at, number=number, checked=checked
+        ),
+    )
 
 
 def muted() -> None:
@@ -451,7 +491,8 @@ def run_if_due() -> None:
 
 
 def install() -> None:
-    """Install the launchd agent that makes a page by itself, if `scheduled` is true in your settings."""
+    """Install the launchd agents: one that makes a page by itself, if `scheduled` is true in your settings, and
+    one that shows the page with checkboxes."""
     config = env.require_env()
     settings, at = config.morning_brief, _at(config.morning_brief)
     _sources(config)  # says now what a scheduled run could only say in its log
@@ -463,16 +504,35 @@ def install() -> None:
         print(
             f"it does nothing until you set scheduled = true under [morning-brief] in {env.env_toml_path()}"
         )
+    launchd.install(server.AGENT)  # restarts a running one, so it takes a new port
+    print(f"installed {server.AGENT.label}; the page is at {server.url(settings.port)}")
+    _redraw_for_checkboxes(settings)
+
+
+def _redraw_for_checkboxes(settings: env.MorningBriefConfig) -> None:
+    """Draws the last page again, since one drawn before checkboxes existed has none."""
+    with _only_run(settings.pages_dir) as is_only_run:
+        saved = _latest_saved(settings.pages_dir)
+        if saved is None:
+            return
+        if not is_only_run:  # a scheduled start holds the lock too, and it may draw nothing
+            print(
+                "a run holds the page now; once it ends, run `morning-brief --redraw` to add the checkboxes"
+            )
+            return
+        _draw(model.from_json(saved.read_text()), settings)
+        print("drew the last page again, with checkboxes")
 
 
 def uninstall() -> None:
-    """Remove the launchd agent. Your pages and settings stay."""
-    print("removed" if launchd.uninstall(schedule.AGENT) else "it wasn't installed")
+    """Remove the launchd agents. Your pages and settings stay."""
+    for agent in (schedule.AGENT, server.AGENT):
+        print(f"removed {agent.label}" if launchd.uninstall(agent) else f"{agent.label} wasn't installed")
 
 
 def cli() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     parser = argh.ArghParser()
     parser.set_default_command(morning_brief)
-    parser.add_commands([mute, muted, unmute, run_if_due, install, uninstall])
+    parser.add_commands([mute, muted, unmute, serve, run_if_due, install, uninstall])
     parser.dispatch()

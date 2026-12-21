@@ -8,6 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="brief-made-at" content="{{ brief.made_at.isoformat() }}">
+<meta name="brief-token" content="">
 <title>Morning brief · {{ brief.made_at.strftime("%A, %B %-d") }}</title>
 <style>
 @font-face {
@@ -60,6 +61,12 @@ ol .n {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
 .detail { font-size: 14px; overflow-wrap: anywhere; }
+.checkable ol li { padding-left: 52px; }
+.checkable ol .n { left: 26px; }
+.check { position: absolute; left: 0; top: 3px; width: 16px; height: 16px; margin: 0; accent-color: var(--clay); cursor: pointer; }
+li.checked .title, li.checked .detail { color: var(--faint); }
+li.checked .title { text-decoration: line-through; text-decoration-thickness: 1px; }
+#check-status { color: var(--clay); }
 .today { color: var(--clay); font-weight: 600; }
 .quiet { margin: 0; font-size: 14px; }
 footer { padding-bottom: 32px; color: var(--soft); font-size: 13px; }
@@ -116,8 +123,12 @@ footer { padding-bottom: 32px; color: var(--soft); font-size: 13px; }
       {% endif %}
       {% if shown.entries %}
       <ol>
-        {% for n, item in shown.entries %}
-        <li><span class="n">{{ n }}</span>
+        {% for n, item, checked in shown.entries %}
+        <li{{ ' class="checked"' | safe if checked }}>
+          {% if item.key %}
+          <input type="checkbox" class="check" data-n="{{ n }}" aria-label="Done: {{ item.title }}"{{ " checked" if checked }} hidden>
+          {% endif %}
+          <span class="n">{{ n }}</span>
           <div class="title">{{ linked(item.title, item.link) }}</div>
           <div class="detail">{% if item.due_today %}<span class="today">Today.</span> {% endif %}{{ item.detail }}</div>
         </li>
@@ -138,6 +149,40 @@ footer { padding-bottom: 32px; color: var(--soft); font-size: 13px; }
   </div>
   {% endfor %}
 </main>
-<footer class="wrap">Made at {{ brief.made_at.strftime("%-I:%M %p") }}.{% if n_muted %} {{ n_muted }} muted; <code>morning-brief muted</code> lists {{ "it" if n_muted == 1 else "them" }}.{% endif %}</footer>
+<footer class="wrap">Made at {{ brief.made_at.strftime("%-I:%M %p") }}.{% if n_muted %} {{ n_muted }} muted; <code>morning-brief muted</code> lists {{ "it" if n_muted == 1 else "them" }}.{% endif %} <span id="check-status" role="status"></span></footer>
+<script>
+// The server puts a token in the page it shows; a page opened as a file has none, so it shows no checkboxes.
+(() => {
+  const token = document.querySelector('meta[name="brief-token"]').content;
+  if (!token) return;
+  const madeAt = document.querySelector('meta[name="brief-made-at"]').content;
+  const status = document.getElementById("check-status");
+  document.body.classList.add("checkable");
+  for (const box of document.querySelectorAll("input.check")) {
+    box.hidden = false;
+    box.addEventListener("change", async () => {
+      box.disabled = true;
+      try {
+        const response = await fetch(`/items/${box.dataset.n}`, {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-Brief-Token": token},
+          body: JSON.stringify({made_at: madeAt, checked: box.checked}),
+        });
+        if (!response.ok) {
+          const refusal = await response.json().catch(() => ({error: `the server answered ${response.status}`}));
+          throw new Error(refusal.error);
+        }
+        box.closest("li").classList.toggle("checked", box.checked);
+        status.textContent = "";
+      } catch (error) {
+        box.checked = !box.checked;
+        status.textContent = `That wasn't saved: ${error.message}`;
+      } finally {
+        box.disabled = false;
+      }
+    });
+  }
+})();
+</script>
 </body>
 </html>

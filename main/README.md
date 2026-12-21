@@ -71,6 +71,14 @@ morning-brief unmute 1
 
 The numbers belong to the brief, so muting one item doesn't renumber the rest, and the page is drawn again at once. A muted item comes back when something new happens on it: a later reply in its Slack thread, a push to its PR, a new review comment or another reason the PR needs you, a later mention, or another due date. A new email is an item of its own. Two items from one message can't be muted, since nothing tells them apart.
 
+An item you mute stays on that day's page, checked off, so you can see it and unmute it there; the next brief hides it.
+
+### Check items off
+
+`morning-brief install` also runs a small server that shows the page at `http://127.0.0.1:8765/` (`port` under `[morning-brief]` changes the port), with a checkbox on each item. Checking one mutes it and unchecking it unmutes it, as the commands above do. `--show` opens that address while the server answers, and the file otherwise, and `install` draws the last page again so that it has the checkboxes (if a run holds the page then, it says to run `morning-brief --redraw` afterwards). Checking off a todo mutes it in the brief and leaves your notes as they are. The page opened as a file has no checkboxes. The server's log is `~/Library/Logs/morning-brief-server.log`.
+
+The server answers only on 127.0.0.1, and only its own page can check items off: every check carries the page's origin and a token that the server makes when it starts and puts only in the page it shows. After the server restarts, reload the page.
+
 ### Change the look
 
 Edit [page.html.j2](./src/tools/morning_brief/page.html.j2) and run `morning-brief --redraw`.
