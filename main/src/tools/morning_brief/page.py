@@ -33,16 +33,29 @@ class _Hour(ty.NamedTuple):
     label: str
 
 
-class _Dot(ty.NamedTuple):
-    x: float
-    y: float
+class _Listed(ty.NamedTuple):
+    meeting: Meeting
+    starts: dt.datetime
+    """In this machine's time zone, as the curve is drawn."""
     overlaps: bool
+
+
+class _Busy(ty.NamedTuple):
+    """A meeting's stretch of the curve, from its start to its end, drawn over the curve in ink. The page turns
+    it clay while the meeting is under way."""
+
+    path: str
+    starts: dt.datetime
+    ends: dt.datetime
 
 
 class _Curve(ty.NamedTuple):
     path: str
     hours: list[_Hour]
-    dots: list[_Dot]
+    busy: list[_Busy]
+    starts: dt.datetime
+    ends: dt.datetime
+    """The times at the curve's two edges, from which the page places the current time."""
 
 
 def _load(at: dt.datetime, meetings: ty.Iterable[Meeting]) -> float:
@@ -67,28 +80,50 @@ def overlapping(meetings: ty.Sequence[Meeting]) -> list[bool]:
     ]
 
 
+def _local(day: dt.date, hour: int) -> dt.datetime:
+    """That hour on the clock in this machine's time zone, with the offset in effect then, so that a day with a
+    clock change is drawn right. An hour past 23 is on a later day."""
+    return dt.datetime.combine(day + dt.timedelta(days=hour // 24), dt.time(hour % 24)).astimezone()
+
+
+def _clock_hours_since(day: dt.date, at: dt.datetime) -> float:
+    """The hour on the clock at `at`, counted from the start of `day`, so 25.5 is half past one the next day."""
+    local = at.astimezone()
+    return (local.date() - day).days * 24 + local.hour + local.minute / 60 + local.second / 3600
+
+
 def _curve(made_at: dt.datetime, meetings: ty.Sequence[Meeting]) -> _Curve:
-    midnight = made_at.replace(hour=0, minute=0, second=0, microsecond=0)
-    first_hour = min([_FIRST_HOUR, *(m.start.hour for m in meetings)])
-    last_hour = max([_LAST_HOUR, *(math.ceil((m.end - midnight).total_seconds() / 3600) for m in meetings)])
-    starts, ends = midnight + dt.timedelta(hours=first_hour), midnight + dt.timedelta(hours=last_hour)
+    day = made_at.date()  # the heading's date, even if the brief is drawn again in another time zone
+    first_hour = min([_FIRST_HOUR, *(math.floor(_clock_hours_since(day, m.start)) for m in meetings)])
+    last_hour = max([_LAST_HOUR, *(math.ceil(_clock_hours_since(day, m.end)) for m in meetings)])
+    starts, ends = _local(day, first_hour), _local(day, last_hour)
 
     def x(at: dt.datetime) -> float:
         return round(_WIDTH * ((at - starts) / (ends - starts)), 1)
 
-    times = [starts + i * _STEP for i in range(int((ends - starts) / _STEP) + 1)]
-    points = [f"{x(at)} {_y(_load(at, meetings))}" for at in times]
-    middles = [m.start + (m.end - m.start) / 2 for m in meetings]
+    def point(at: dt.datetime) -> str:
+        return f"{x(at)} {_y(_load(at, meetings))}"
+
+    # Every meeting's start and end is a point of the curve, so that its stretch in ink lies on it exactly.
+    samples = [starts + i * _STEP for i in range(int((ends - starts) / _STEP) + 1)]
+    times = sorted({*samples, *(m.start for m in meetings), *(m.end for m in meetings)})
+    points = [point(at) for at in times]
+
+    def busy(meeting: Meeting) -> _Busy:
+        during = [point(at) for at in times if meeting.start <= at <= meeting.end]
+        path = "M" + " L".join(during if len(during) > 1 else during * 2)  # a meeting of no length is a dot
+        return _Busy(path, meeting.start, meeting.end)
+
     return _Curve(
         path="M" + " L".join(points),
         hours=[
-            _Hour(x(midnight + dt.timedelta(hours=hour)), str((hour - 1) % 12 + 1))
+            _Hour(x(_local(day, hour)), str((hour - 1) % 12 + 1))
             for hour in range(first_hour + 1, last_hour)
+            if _local(day, hour).hour == hour % 24  # not an hour the clocks skipped
         ],
-        dots=[
-            _Dot(x(at), _y(_load(at, meetings)), overlaps)
-            for at, overlaps in zip(middles, overlapping(meetings), strict=True)
-        ],
+        busy=[busy(m) for m in meetings],
+        starts=starts,
+        ends=ends,
     )
 
 
@@ -169,7 +204,11 @@ def render(brief: Brief, *, items_per_category: int, mutes: Mutes | None = None)
         columns=[[shown[section.title] for section in column if section] for column in columns],
         n_muted=len(hidden),
         curve=_curve(brief.made_at, meetings),
-        meetings=list(zip(meetings, overlapping(meetings), strict=True)),
+        meetings=[
+            _Listed(meeting, meeting.start.astimezone(), overlaps)
+            for meeting, overlaps in zip(meetings, overlapping(meetings), strict=True)
+        ],
+        made_at_here=brief.made_at.astimezone(),
         width=_WIDTH,
         baseline=_BASELINE,
         font=base64.b64encode(_FONT.read_bytes()).decode(),

@@ -41,9 +41,10 @@ h1 {
   font: 600 34px/1.2 Fraunces, Georgia, serif; letter-spacing: -0.01em;
 }
 svg { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
-.ridge { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.dot { fill: var(--ink); stroke: var(--ink); stroke-width: 2; }
-.dot.overlaps { fill: var(--sky); }
+.ridge { fill: none; stroke: var(--faint); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.busy { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.busy.current { stroke: var(--clay); }
+.now { fill: var(--clay); stroke: var(--sky); stroke-width: 2; }
 .hour { fill: var(--faint); font-size: 12px; text-anchor: middle; font-variant-numeric: tabular-nums; }
 .meetings { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 14px 0 0; padding: 0; list-style: none; }
 .meetings time { color: var(--ink); font-weight: 600; margin-right: 6px; font-variant-numeric: tabular-nums; }
@@ -85,20 +86,21 @@ footer { padding-bottom: 32px; color: var(--soft); font-size: 13px; }
     <h1>{{ brief.headline }}</h1>
     {% if not brief.day %}
     {% elif brief.day.failure %}
-    <p class="quiet">Your calendar couldn't be read at {{ brief.made_at.strftime("%-I:%M") }}: {{ brief.day.failure }}.</p>
+    <p class="quiet">Your calendar couldn't be read at {{ made_at_here.strftime("%-I:%M") }}: {{ brief.day.failure }}.</p>
     {% else %}
-    <svg viewBox="0 0 {{ width }} 140" role="img" aria-label="Your meetings across the day">
+    <svg viewBox="0 0 {{ width }} 140" role="img" aria-label="Your meetings across the day" data-starts="{{ curve.starts.isoformat() }}" data-ends="{{ curve.ends.isoformat() }}">
       <path class="ridge" d="{{ curve.path }}"/>
-      {% for dot in curve.dots %}
-      <circle class="dot{{ ' overlaps' if dot.overlaps }}" cx="{{ dot.x }}" cy="{{ dot.y }}" r="5.5"/>
+      {% for busy in curve.busy %}
+      <path class="busy" d="{{ busy.path }}" data-starts="{{ busy.starts.isoformat() }}" data-ends="{{ busy.ends.isoformat() }}"/>
       {% endfor %}
       {% for hour in curve.hours %}
       <text class="hour" x="{{ hour.x }}" y="{{ baseline + 22 }}">{{ hour.label }}</text>
       {% endfor %}
+      <circle class="now" r="5" cx="0" cy="0" visibility="hidden"><title>Now</title></circle>
     </svg>
     <ul class="meetings">
-      {% for meeting, overlaps in meetings %}
-      <li><time>{{ meeting.start.strftime("%-I:%M") }}</time>{{ linked(meeting.title, meeting.link) }}{{ " (overlaps)" if overlaps }}</li>
+      {% for meeting, starts, overlaps in meetings %}
+      <li><time>{{ starts.strftime("%-I:%M") }}</time>{{ linked(meeting.title, meeting.link) }}{{ " (overlaps)" if overlaps }}</li>
       {% else %}
       <li>{{ "No meetings found in what was read." if brief.day.incomplete else "No meetings today." }}</li>
       {% endfor %}
@@ -117,7 +119,7 @@ footer { padding-bottom: 32px; color: var(--soft); font-size: 13px; }
     <section>
       <h2>{{ section.title }}</h2>
       {% if section.failure %}
-      <p class="quiet">This couldn't be read at {{ brief.made_at.strftime("%-I:%M") }}: {{ section.failure }}.</p>
+      <p class="quiet">This couldn't be read at {{ made_at_here.strftime("%-I:%M") }}: {{ section.failure }}.</p>
       {% elif not shown.entries %}
       <p class="quiet">{{ "Nothing found in what was read." if section.incomplete else "Nothing needs you here." }}</p>
       {% endif %}
@@ -149,7 +151,45 @@ footer { padding-bottom: 32px; color: var(--soft); font-size: 13px; }
   </div>
   {% endfor %}
 </main>
-<footer class="wrap">Made at {{ brief.made_at.strftime("%-I:%M %p") }}.{% if n_muted %} {{ n_muted }} muted; <code>morning-brief muted</code> lists {{ "it" if n_muted == 1 else "them" }}.{% endif %} <span id="check-status" role="status"></span></footer>
+<footer class="wrap">Made at {{ made_at_here.strftime("%-I:%M %p") }}.{% if n_muted %} {{ n_muted }} muted; <code>morning-brief muted</code> lists {{ "it" if n_muted == 1 else "them" }}.{% endif %} <span id="check-status" role="status"></span></footer>
+<script id="place-now">
+// Puts the dot for now on the curve, where the time falls between the curve's edges, and moves it each minute.
+// It stays hidden outside the day the curve shows. A meeting under way is drawn in clay.
+(() => {
+  const svg = document.querySelector("svg[data-starts]");
+  if (!svg) return;
+  const starts = Date.parse(svg.dataset.starts), ends = Date.parse(svg.dataset.ends);
+  const width = svg.viewBox.baseVal.width;
+  const points = svg.querySelector(".ridge").getAttribute("d").slice(1).split(" L")
+    .map((point) => point.split(" ").map(Number));
+  const dot = svg.querySelector(".now");
+  const meetings = [...svg.querySelectorAll(".busy")];
+  const place = () => {
+    const now = Date.now();
+    for (const meeting of meetings) {
+      const underway = Date.parse(meeting.dataset.starts) <= now && now < Date.parse(meeting.dataset.ends);
+      meeting.classList.toggle("current", underway);
+      if (underway) svg.insertBefore(meeting, dot);  // over the other meetings, under the dot
+    }
+    const share = (now - starts) / (ends - starts);
+    if (!(share >= 0 && share <= 1)) {
+      dot.setAttribute("visibility", "hidden");
+      return;
+    }
+    const x = share * width;
+    const found = points.findIndex((point) => point[0] >= x);
+    const after = found === -1 ? points.length - 1 : Math.max(1, found);
+    const [[x0, y0], [x1, y1]] = [points[after - 1], points[after]];
+    const y = x1 === x0 ? y1 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+    dot.setAttribute("cx", x.toFixed(1));
+    dot.setAttribute("cy", y.toFixed(1));
+    dot.setAttribute("visibility", "visible");
+  };
+  place();
+  setInterval(place, 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) place(); });
+})();
+</script>
 <script>
 // The server puts a token in the page it shows; a page opened as a file has none, so it shows no checkboxes.
 (() => {
