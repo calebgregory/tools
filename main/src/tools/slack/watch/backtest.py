@@ -60,7 +60,6 @@ class Backtest:
     judged: list[Judged]
     alerts: list[Alert]
     joined: list[Joined]
-    n_lowered_by_second_reader: int
     cost_usd: float
     """Of the calls this run made; verdicts already stored cost nothing."""
 
@@ -124,7 +123,6 @@ def _still_readable(reader: SlackReader, threads: ty.Iterable[Thread]) -> list[T
 
 class _JudgedBatch(ty.NamedTuple):
     verdicts: list[judge.Verdict]
-    n_lowered: int
     cost_usd: float
 
 
@@ -135,23 +133,27 @@ def _judge_batch(
     stored = [store.get(thread) for thread in batch]
     unjudged = [i for i, verdict in enumerate(stored) if verdict is None]
     verdict_by_index = {i: verdict for i, verdict in enumerate(stored) if verdict is not None}
-    cost_usd, n_lowered = 0.0, 0
+    cost_usd = 0.0
     if unjudged:
         first = judge.judge([batch[i] for i in unjudged], now, note, user_name, "first")
-        fresh = dict(zip(unjudged, first.verdicts, strict=True))
+        fresh = dict(zip(unjudged, first.value, strict=True))
         cost_usd += first.cost_usd
 
         to_confirm = [i for i, verdict in fresh.items() if verdict.kind == "speak_into"]
         if to_confirm:
             second = judge.judge([batch[i] for i in to_confirm], now, note, user_name, "second")
-            fresh |= dict(zip(to_confirm, second.verdicts, strict=True))
+            fresh |= {
+                i: confirmed
+                if confirmed.kind == "speak_into"
+                else confirmed._replace(lowered_why=fresh[i].why)
+                for i, confirmed in zip(to_confirm, second.value, strict=True)
+            }
             cost_usd += second.cost_usd
-            n_lowered = sum(verdict.kind != "speak_into" for verdict in second.verdicts)
 
         for i, verdict in fresh.items():
             store.put(batch[i], verdict)
         verdict_by_index |= fresh
-    return _JudgedBatch([verdict_by_index[i] for i in range(len(batch))], n_lowered, cost_usd)
+    return _JudgedBatch([verdict_by_index[i] for i in range(len(batch))], cost_usd)
 
 
 class _Work(ty.NamedTuple):
@@ -241,6 +243,5 @@ def run_backtest(
             ),
             key=lambda joined: joined.replied_at,
         ),
-        n_lowered_by_second_reader=sum(batch.n_lowered for _, batch in results),
         cost_usd=sum(batch.cost_usd for _, batch in results),
     )

@@ -5,9 +5,10 @@ from pathlib import Path
 
 from tools.slack.threads import Message, Thread, ThreadRef
 from tools.slack.watch.judge import Verdict
+from tools.slack.watch import store
 from tools.slack.watch.store import VerdictStore
 
-_VERDICT = Verdict("know_about", "Boats", 60, "why", "")
+_VERDICT = Verdict("know_about", "Boats", 60, "why", "", lowered_why="first reason")
 
 
 def _thread(*, root_text: str = "secret", reply_text: str = "reply") -> Thread:
@@ -56,3 +57,7 @@ def test_a_table_from_an_older_version_is_replaced(tmp_path: Path) -> None:
 
     assert found_before is None
     assert VerdictStore(path, "a").get(_thread()) == _VERDICT
+
+
+def test_each_schema_has_its_own_default_file() -> None:
+    assert store.DEFAULT_PATH.name == f"verdicts-v{store._SCHEMA_VERSION}.sqlite"

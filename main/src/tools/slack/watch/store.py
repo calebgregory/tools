@@ -16,13 +16,16 @@ from tools.slack.watch.judge import Verdict, render_messages
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_PATH: ty.Final = Path.home() / ".local/state/slackwatch/verdicts.sqlite"
 
-_SCHEMA_VERSION: ty.Final = 2
+_SCHEMA_VERSION: ty.Final = 3
+DEFAULT_PATH: ty.Final = Path.home() / f".local/state/slackwatch/verdicts-v{_SCHEMA_VERSION}.sqlite"
+"""Named for its schema, so a new schema starts its own file and leaves the old one, and any process still
+using it, alone."""
 _CREATE: ty.Final = """
 CREATE TABLE IF NOT EXISTS verdicts (
     channel_id TEXT, root_ts TEXT, messages_digest TEXT, prompt_digest TEXT,
-    kind TEXT, topic TEXT, score INTEGER, why TEXT, opened_ts TEXT, judged_at TEXT,
+    kind TEXT, topic TEXT, score INTEGER, why TEXT, opened_ts TEXT, lowered_why TEXT,
+    judged_at TEXT,
     PRIMARY KEY (channel_id, root_ts, messages_digest, prompt_digest)
 )
 """
@@ -64,7 +67,7 @@ class VerdictStore:
     def get(self, thread: Thread) -> Verdict | None:
         with self._connect() as db:
             row = db.execute(
-                "SELECT kind, topic, score, why, opened_ts FROM verdicts"
+                "SELECT kind, topic, score, why, opened_ts, lowered_why FROM verdicts"
                 " WHERE channel_id = ? AND root_ts = ? AND messages_digest = ? AND prompt_digest = ?",
                 (*thread.ref, _digest(render_messages(thread)), self._prompt_digest),
             ).fetchone()
@@ -73,7 +76,7 @@ class VerdictStore:
     def put(self, thread: Thread, verdict: Verdict) -> None:
         with self._connect() as db:
             db.execute(
-                "INSERT OR REPLACE INTO verdicts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO verdicts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     *thread.ref,
                     _digest(render_messages(thread)),

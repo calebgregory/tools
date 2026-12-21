@@ -1,16 +1,14 @@
 """Ask Claude which threads the user should speak into or know about.
 
-Each call runs headless Claude Code on the user's own login, with no tools and no settings, so a message
-can't make it do anything: the worst a hostile one can cause is a wrong verdict.
+Claude gets no tools and no settings, so the worst a hostile message can cause is a wrong verdict.
 """
 
 import datetime as dt
 import json
-import subprocess
-import tempfile
 import textwrap
 import typing as ty
 
+from tools import claude
 from tools.slack.threads import Thread
 from tools.slack.watch.topics import TopicsNote
 
@@ -22,8 +20,6 @@ _MODEL_BY_READER: ty.Final[dict[Reader, str]] = {
     "first": "claude-haiku-5-5",
     "second": "claude-sonnet-5-5",
 }
-_TIMEOUT_SECONDS: ty.Final = 300
-_MAX_ATTEMPTS: ty.Final = 3
 
 _INSTRUCTIONS: ty.Final = textwrap.dedent(
     """
@@ -56,6 +52,10 @@ _SECOND_READER: ty.Final = textwrap.dedent(
     A first reader marked each of these threads speak_into. Check that closely: it often marks
     announcements, and questions somebody has already answered. Keep speak_into only if you can name what
     {user_name} would add.
+
+    Two things don't make a thread settled. A request posted to everyone in a channel about their own project is
+    addressed to them, even if it doesn't name them. Other people discussing a decision about something they own
+    doesn't make it settled until the decision is made.
     """
 ).strip()
 
@@ -67,13 +67,8 @@ class Verdict(ty.NamedTuple):
     why: str
     opened_ts: str
     """The message that raised what the user should speak into; empty for other kinds."""
-
-
-class Judgment(ty.NamedTuple):
-    verdicts: list[Verdict]
-    """In the order of the threads given."""
-    cost_usd: float
-    """At API prices; a Claude plan is not billed this."""
+    lowered_why: str | None = None
+    """The first reader's reason for speak_into, when the second reader lowered it; None otherwise."""
 
 
 def system_prompt(note: TopicsNote, user_name: str, reader: Reader) -> str:
@@ -123,7 +118,8 @@ def render_messages(thread: Thread) -> str:
 def _render(threads: ty.Sequence[Thread], now: dt.datetime) -> str:
     return "\n\n".join(
         [
-            f"The time is {now:%A %Y-%m-%d %H:%M}.",
+            f"The time is {now:%A %Y-%m-%d %H:%M}. Return exactly one item for each <thread> below, "
+            f"{len(threads)} in all, with that thread's id. The numbers inside a thread are its messages.",
             *(
                 "\n".join(
                     [
@@ -138,57 +134,31 @@ def _render(threads: ty.Sequence[Thread], now: dt.datetime) -> str:
     )
 
 
-class _IncompleteAnswer(RuntimeError):
-    pass
-
-
 def _verdict(item: dict[str, ty.Any], thread: Thread) -> Verdict:
     opened_ts = ""
     if item["verdict"] == "speak_into":
         if not 1 <= item["opened_by"] <= len(thread.messages):
-            raise _IncompleteAnswer("speak_into without the message that opened it")
+            raise claude.IncompleteAnswer("speak_into without the message that opened it")
         opened_ts = thread.messages[item["opened_by"] - 1].ts
     return Verdict(item["verdict"], item["topic"], item["score"], item["why"], opened_ts)
 
 
-def _parse_answer(stdout: str, threads: ty.Sequence[Thread]) -> Judgment:
-    answer = json.loads(stdout)
-    items = (answer.get("structured_output") or {}).get("items")
-    if answer.get("is_error") or items is None:
-        raise _IncompleteAnswer("no verdicts in the answer")  # its text could repeat the prompt
-
+def _verdicts(answer: dict[str, ty.Any], threads: ty.Sequence[Thread]) -> list[Verdict]:
+    items = answer["items"]
     item_by_id = {item["id"]: item for item in items}
-    if item_by_id.keys() != set(range(len(threads))):
-        raise _IncompleteAnswer(f"verdicts for {len(item_by_id)} of {len(threads)} threads")
-    return Judgment(
-        [_verdict(item_by_id[i], thread) for i, thread in enumerate(threads)],
-        float(answer.get("total_cost_usd") or 0),
-    )
+    if len(items) != len(threads) or item_by_id.keys() != set(range(len(threads))):
+        raise claude.IncompleteAnswer(f"{len(items)} verdicts for {len(threads)} threads")
+    return [_verdict(item_by_id[i], thread) for i, thread in enumerate(threads)]
 
 
 def judge(
     threads: ty.Sequence[Thread], now: dt.datetime, note: TopicsNote, user_name: str, reader: Reader
-) -> Judgment:
-    command = [
-        *("claude", "--print", "--model", _MODEL_BY_READER[reader]),
-        *("--tools", "", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"),
-        *("--system-prompt", system_prompt(note, user_name, reader)),
-        *("--output-format", "json", "--json-schema", json.dumps(_schema(note))),
-    ]
-    failure = ""
-    for _ in range(_MAX_ATTEMPTS):
-        try:
-            answer = subprocess.run(
-                command,
-                input=_render(threads, now),
-                capture_output=True,
-                text=True,
-                timeout=_TIMEOUT_SECONDS,
-                cwd=tempfile.gettempdir(),
-            )
-            return _parse_answer(answer.stdout, threads)
-        except _IncompleteAnswer as error:
-            failure = str(error)
-        except (json.JSONDecodeError, subprocess.TimeoutExpired) as error:
-            failure = type(error).__name__  # these carry the prompt or the output
-    raise RuntimeError(f"Claude gave no usable verdicts after {_MAX_ATTEMPTS} attempts: {failure}")
+) -> claude.Answer[list[Verdict]]:
+    """The verdicts, in the order of the threads."""
+    return claude.ask(
+        _render(threads, now),
+        system_prompt=system_prompt(note, user_name, reader),
+        schema=_schema(note),
+        model=_MODEL_BY_READER[reader],
+        parse=lambda answer: _verdicts(answer, threads),
+    )

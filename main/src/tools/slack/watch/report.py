@@ -22,11 +22,13 @@ def _minutes(delta: dt.timedelta) -> str:
 def _what_happened_next(thread: Thread, after: dt.datetime, user_id: str) -> str:
     later = [message for message in thread.messages if message.posted_at > after and message.user_id]
     if not later:
-        return "nobody replied after that"
+        return "nobody replied in the thread after that"
     own = next((message for message in later if message.user_id == user_id), None)
     if own:
         return f"you replied {_minutes(own.posted_at - after)} later"
-    return f"others replied {_minutes(later[0].posted_at - after)} later, and you didn't"
+    return (
+        f"others replied {_minutes(later[0].posted_at - after)} later, and you didn't reply in the thread"
+    )
 
 
 def _alert_line(alert: Alert, backtest: Backtest) -> str:
@@ -100,6 +102,36 @@ def _brief_section(backtest: Backtest) -> list[str]:
     ]
 
 
+def _lowered(backtest: Backtest) -> list[Judged]:
+    """Each thread the second reader lowered and no reader's verdict later raised, as first lowered."""
+    alerted = {alert.judged.snapshot.thread.ref for alert in backtest.alerts}
+    first_by_ref: dict[ThreadRef, Judged] = {}
+    for item in backtest.judged:
+        ref = item.snapshot.thread.ref
+        if item.verdict.lowered_why is not None and ref not in alerted:
+            first_by_ref.setdefault(ref, item)
+    return list(first_by_ref.values())
+
+
+def _lowered_line(item: Judged, backtest: Backtest) -> str:
+    run, thread, verdict = item.snapshot.run, item.snapshot.thread, item.verdict
+    outcome = _what_happened_next(backtest.thread_by_ref[thread.ref], run.at, backtest.user_id)
+    return (
+        f"- [ ] {run.at:%m-%d %H:%M} [#{thread.channel_name}]({thread.link}) · {verdict.topic}: "
+        f"{verdict.lowered_why} **Lowered to {_LABEL[verdict.kind]}:** {verdict.why} _({outcome})_"
+    )
+
+
+def _lowered_section(backtest: Backtest) -> list[str]:
+    return [
+        "## Raised by the first reader, held back by the second",
+        "",
+        "Check the ones you'd have wanted as an alert.",
+        "",
+        *(_lowered_line(item, backtest) for item in _lowered(backtest)),
+    ]
+
+
 _LABEL: ty.Final = {"speak_into": "speak into", "know_about": "know about", "skip": "skipped"}
 
 
@@ -135,8 +167,9 @@ def render(backtest: Backtest) -> str:
             f"- **Left for the brief:** {len(_brief_items(backtest))} threads.",
             f"- **Read:** {len(backtest.thread_by_ref)} threads in {backtest.n_channels} channels, judged "
             f"{len(backtest.judged)} times as they grew.",
-            f"- **Second reader:** lowered {backtest.n_lowered_by_second_reader} of the first reader's "
-            "speak-into verdicts, not counting verdicts stored by an earlier run.",
+            f"- **Second reader:** lowered the first reader's speak-into verdict on {len(_lowered(backtest))} "
+            "threads that never alerted. They are listed below. Some might not have alerted anyway, for instance "
+            "with too low a score; the report doesn't say which.",
             f"- **Search:** missed {backtest.search_check.n_missed} of the {backtest.search_check.n_read_directly} "
             "messages found by reading those channels and threads directly. A channel where search found nothing "
             "at all isn't checked.",
@@ -144,6 +177,8 @@ def render(backtest: Backtest) -> str:
             f"- **Cost:** ${backtest.cost_usd:.2f} at API prices, for the verdicts this run had to ask for.",
             "",
             *_alerts_section(backtest),
+            "",
+            *_lowered_section(backtest),
             "",
             *_joined_section(backtest),
             "",
