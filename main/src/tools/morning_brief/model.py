@@ -12,6 +12,10 @@ class Item:
     detail: str
     link: str = ""
     due_today: bool = False
+    key: str = ""
+    """Which thing this is, the same from one day to the next; empty when it can't be muted."""
+    version: str = ""
+    """Changes when something new happens on the thing, which ends a mute."""
 
 
 @dataclasses.dataclass(frozen=True)

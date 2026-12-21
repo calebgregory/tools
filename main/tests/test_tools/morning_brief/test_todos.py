@@ -124,3 +124,11 @@ def test_a_follow_up_is_a_repeat_only_when_it_is_the_same_task(recorded: str, sh
 )
 def test_reads_whether_a_lemon_waits_from_its_brief_header(brief: str, waits: bool) -> None:
     assert todos._waits(brief) is waits
+
+
+def test_the_same_todo_under_two_headings_is_two_items() -> None:
+    reminders = _remind("## a\n- [ ] call Ana {due: 2026-12-17}\n## b\n- [ ] call Ana {due: 2026-12-17}\n")
+
+    first, second = reminders.due
+
+    assert first.key != second.key

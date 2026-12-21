@@ -93,3 +93,12 @@ def test_keeps_the_events_it_knows_when_another_has_an_unknown_time_zone() -> No
     events = calendar.events([_call(_event(), _event(id="e2", start=odd))])
 
     assert [event.meeting.title for event in events] == ["Planning"]
+
+
+def test_two_meetings_with_the_same_name_and_time_are_told_apart() -> None:
+    mine = {"isOrganizer": True, "organizer": "me@example.com"}
+    events = calendar.events([_call(_event(id="a", **mine), _event(id="b", **mine))])
+
+    first, second = calendar.to_prepare(_THURSDAY, events)
+
+    assert first.key != second.key

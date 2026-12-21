@@ -1,6 +1,6 @@
 import dataclasses
 
-from tools.morning_brief import model, page
+from tools.morning_brief import model, mutes, page
 from tools.morning_brief.model import Day, Item, Section, Settled
 
 from .shared import MADE_AT, brief, meeting
@@ -98,3 +98,24 @@ def test_sources_left_out_of_the_settings_are_left_off_the_page() -> None:
     assert restored == original
     assert "Don’t forget" in html
     assert not any(text in html for text in ("Slack", "Email", "GitHub", "<svg", "No meetings"))
+
+
+def test_an_item_keeps_its_number_whatever_is_muted_or_shown() -> None:
+    def item(name: str) -> Item:
+        return Item(name, "d", key=name, version="1")
+
+    shown = brief(
+        slack=Section("Slack", (item("s1"), item("s2"))),
+        github=Section("GitHub", (item("g1"), item("g2"), item("g3"))),
+        dont_forget=Section("Don’t forget", (item("d1"),)),
+    )
+    muted = mutes.mute(mutes.NONE, item("g1"), MADE_AT)
+
+    html = page.render(shown, items_per_category=2, mutes=muted)
+
+    assert {n: i.title for n, i in page.numbered(shown).items()} == {
+        1: "s1", 2: "s2", 3: "g1", 4: "g2", 5: "g3", 6: "d1"
+    }  # fmt: skip
+    assert '<span class="n">4</span>' in html and '<span class="n">5</span>' in html
+    assert ">g1<" not in html and "And 1 more" not in html and "1 muted" in html
+    assert '<span class="n">5</span>' not in page.render(shown, items_per_category=1, mutes=muted)

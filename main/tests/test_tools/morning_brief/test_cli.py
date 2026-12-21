@@ -9,9 +9,9 @@ import argh
 import pytest
 from tools import env
 from tools.claude import Answer
-from tools.morning_brief import cli, github, headline, messages, model, page, schedule, todos
+from tools.morning_brief import cli, github, headline, messages, model, mutes, page, schedule, todos
 from tools.morning_brief.coverage import Coverage
-from tools.morning_brief.model import Section
+from tools.morning_brief.model import Item, Section
 
 from .shared import MADE_AT, brief
 
@@ -391,3 +391,221 @@ def test_nothing_is_drawn_or_announced_outside_the_scheduled_time(
     cli.run_if_due()
 
     assert ran == _Ran([], []) and not (pages_dir / "latest.html").exists()
+
+
+def _saved(config: env.EnvTomlConfig, *items: Item) -> Path:
+    pages_dir = config.morning_brief.pages_dir
+    pages_dir.mkdir(exist_ok=True)
+    (pages_dir / f"{MADE_AT:%Y-%m-%d}.json").write_text(
+        model.to_json(brief(github=Section("GitHub", items)))
+    )
+    cli.morning_brief(redraw=True)  # publishes its page
+    return pages_dir
+
+
+def test_muting_hides_an_item_on_the_page_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(
+        config,
+        Item("Review A", "d", key="review:a", version="1"),
+        Item("Fix B", "d", key="mine:b", version="1"),
+        Item("Unknown", "d"),
+    )
+
+    cli.mute(2)
+    with pytest.raises(argh.CommandError, match="can't be muted"):
+        cli.mute(3)
+    with pytest.raises(argh.CommandError, match="no item 9"):
+        cli.mute(9)
+    cli.muted()
+
+    page_now = (pages_dir / "latest.html").read_text()
+    assert "Review A" in page_now and "Fix B" not in page_now
+    assert "1  Fix B  (since" in capsys.readouterr().out
+
+    cli.unmute(1)
+
+    assert "Fix B" in (pages_dir / "latest.html").read_text()
+    assert mutes.load(mutes.path(pages_dir)).by_key == {}
+
+
+def test_a_new_brief_brings_back_what_has_moved_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(config, Item("Fix B", "d", key="mine:b", version="1"))
+    cli.mute(1)
+    moved_on = Item("Fix B", "d", key="mine:b", version="2")
+    pushed = brief(made_at=dt.datetime.now().astimezone(), github=Section("GitHub", (moved_on,)))
+    monkeypatch.setattr(cli, "_gather", lambda *_: pushed)
+
+    cli.morning_brief()
+
+    assert "Fix B" in (pages_dir / "latest.html").read_text()
+    assert mutes.load(mutes.path(pages_dir)).by_key == {}
+
+
+def test_nothing_is_muted_while_a_run_is_making_the_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    _saved(config, Item("Fix B", "d", key="mine:b", version="1"))
+
+    with (
+        cli._only_run(config.morning_brief.pages_dir),
+        pytest.raises(argh.CommandError, match="another run"),
+    ):
+        cli.mute(1)
+
+
+def test_a_number_names_the_item_on_the_page_whatever_the_settings_say_now(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path, items_per_category=2)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(config, *(Item(f"Item {n}", "d", key=f"k{n}", version="1") for n in (1, 2, 3)))
+    config.morning_brief.items_per_category = 1  # edited after the page was drawn
+
+    cli.mute(2)
+
+    assert [each.title for each in mutes.load(mutes.path(pages_dir)).by_key.values()] == ["Item 2"]
+
+
+def test_a_page_older_than_the_saved_brief_takes_no_numbers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(config, Item("Old", "d", key="old", version="1"))
+    newer = brief(
+        made_at=MADE_AT + dt.timedelta(hours=1), github=Section("GitHub", (Item("New", "d", key="new"),))
+    )
+    (pages_dir / f"{MADE_AT:%Y-%m-%d}.json").write_text(
+        model.to_json(newer)
+    )  # saved, then the drawing failed
+
+    with pytest.raises(argh.CommandError, match="--redraw"):
+        cli.mute(1)
+
+    cli.morning_brief(redraw=True)
+    cli.mute(1)
+
+    assert list(mutes.load(mutes.path(pages_dir)).by_key) == ["new"]
+
+
+def test_a_mute_that_cannot_be_drawn_changes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: object, **__: object) -> str:
+        raise ValueError("broken template")
+
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(config, *(Item(f"Item {n}", "d", key=f"k{n}", version="1") for n in (1, 2)))
+
+    with monkeypatch.context() as while_broken:
+        while_broken.setattr(page, "render", broken)
+        with pytest.raises(ValueError, match="broken"):
+            cli.mute(1)
+    after_failure = mutes.load(mutes.path(pages_dir))
+    cli.mute(1)
+
+    assert after_failure == mutes.NONE
+
+    assert mutes.load(mutes.path(pages_dir)).by_key.keys() == {"k1"}
+    assert "Item 1" not in (pages_dir / "latest.html").read_text()
+
+
+def test_a_page_left_behind_by_a_mute_is_drawn_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The mutes were saved, and writing the page failed. The page's numbers still name the same items."""
+    config = _config(tmp_path, scheduled=True)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    now = dt.datetime.now().astimezone()
+    pages_dir = config.morning_brief.pages_dir
+    pages_dir.mkdir()
+    saved = brief(made_at=now, github=Section("GitHub", (Item("Item 1", "d", key="k1", version="1"),)))
+    (pages_dir / f"{now:%Y-%m-%d}.json").write_text(model.to_json(saved))
+    cli.morning_brief(redraw=True)
+    real_draw = cli._draw
+
+    def page_fails(*_: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(cli, "_draw", page_fails)
+    with pytest.raises(OSError):
+        cli.mute(1)
+    monkeypatch.setattr(cli, "_draw", real_draw)
+    monkeypatch.setattr(schedule, "may_act", lambda *_, **__: True)
+    monkeypatch.setattr(schedule, "needs_reading", lambda *_, **__: False)
+    monkeypatch.setattr(schedule, "notify", lambda _message: None)
+
+    cli.run_if_due()
+
+    assert "Item 1" not in (pages_dir / "latest.html").read_text()
+
+
+def test_a_page_and_the_brief_it_shows_cannot_part(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Today's brief was saved, but its page was never drawn: yesterday's is still up. No number from it is
+    taken for today's items, and the next scheduled start draws today's page."""
+    config = _config(tmp_path, scheduled=True)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(config, Item("Yesterday's", "d", key="old", version="1"))
+    now = dt.datetime.now().astimezone()
+    today = brief(made_at=now, github=Section("GitHub", (Item("Today's", "d", key="new", version="1"),)))
+    (pages_dir / f"{now:%Y-%m-%d}.json").write_text(model.to_json(today))
+
+    with pytest.raises(argh.CommandError, match="--redraw"):
+        cli.mute(1)
+    monkeypatch.setattr(schedule, "may_act", lambda *_, **__: True)
+    monkeypatch.setattr(schedule, "needs_reading", lambda *_, **__: False)
+    monkeypatch.setattr(schedule, "notify", lambda _message: None)
+    cli.run_if_due()
+    cli.mute(1)
+
+    assert "Today's" not in (pages_dir / "latest.html").read_text()
+    assert list(mutes.load(mutes.path(pages_dir)).by_key) == ["new"]
+
+
+def test_a_retried_unmute_cannot_unmute_another(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(config, *(Item(f"Item {n}", "d", key=f"k{n}", version="1") for n in (1, 2)))
+    cli.mute(1, 2)
+    real_draw = cli._draw
+
+    def page_fails(*_: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(cli, "_draw", page_fails)
+    with pytest.raises(OSError):
+        cli.unmute(1)
+    monkeypatch.setattr(cli, "_draw", real_draw)
+    with pytest.raises(argh.CommandError, match="nothing is muted as 1"):
+        cli.unmute(1)
+
+    assert list(mutes.load(mutes.path(pages_dir)).by_key) == ["k2"]
+
+
+def test_mute_hides_an_item_whose_old_mute_is_still_on_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The brief with the new version was drawn, but no run has dropped the old mute yet."""
+    config = _config(tmp_path)
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    pages_dir = _saved(config, Item("Fix B", "d", key="mine:b", version="1"))
+    cli.mute(1)
+    pushed = brief(
+        made_at=MADE_AT + dt.timedelta(hours=1),
+        github=Section("GitHub", (Item("Fix B", "d", key="mine:b", version="2"),)),
+    )
+    (pages_dir / f"{MADE_AT:%Y-%m-%d}.json").write_text(model.to_json(pushed))
+    cli.morning_brief(redraw=True)
+
+    cli.mute(1)
+
+    assert "Fix B" not in (pages_dir / "latest.html").read_text()

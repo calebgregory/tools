@@ -7,6 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<meta name="brief-made-at" content="{{ brief.made_at.isoformat() }}">
 <title>Morning brief · {{ brief.made_at.strftime("%A, %B %-d") }}</title>
 <style>
 @font-face {
@@ -48,10 +49,10 @@ svg { display: block; width: 100%; height: auto; margin-top: 12px; overflow: vis
 main { display: grid; grid-template-columns: 1fr 1fr; gap: 0 64px; padding-top: 30px; padding-bottom: 40px; }
 section { margin-bottom: 30px; }
 h2 { margin: 0 0 10px; color: var(--ink); font-size: 15px; font-weight: 600; }
-ol { margin: 0; padding: 0; list-style: none; counter-reset: item; }
-ol li { position: relative; padding-left: 24px; margin-bottom: 13px; counter-increment: item; }
-ol li::before {
-  content: counter(item); position: absolute; left: 0; color: var(--faint);
+ol { margin: 0; padding: 0; list-style: none; }
+ol li { position: relative; padding-left: 26px; margin-bottom: 13px; }
+ol .n {
+  position: absolute; left: 0; color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
 .title {
@@ -104,26 +105,27 @@ footer { padding-bottom: 32px; color: var(--soft); font-size: 13px; }
 <main class="wrap">
   {% for column in columns if column %}
   <div>
-    {% for section in column %}
+    {% for shown in column %}
+    {% set section = shown.section %}
     <section>
       <h2>{{ section.title }}</h2>
       {% if section.failure %}
       <p class="quiet">This couldn't be read at {{ brief.made_at.strftime("%-I:%M") }}: {{ section.failure }}.</p>
-      {% elif not section.items %}
+      {% elif not shown.entries %}
       <p class="quiet">{{ "Nothing found in what was read." if section.incomplete else "Nothing needs you here." }}</p>
       {% endif %}
-      {% if section.items %}
+      {% if shown.entries %}
       <ol>
-        {% for item in section.items[:limit] %}
-        <li>
+        {% for n, item in shown.entries %}
+        <li><span class="n">{{ n }}</span>
           <div class="title">{{ linked(item.title, item.link) }}</div>
           <div class="detail">{% if item.due_today %}<span class="today">Today.</span> {% endif %}{{ item.detail }}</div>
         </li>
         {% endfor %}
       </ol>
       {% endif %}
-      {% if section.items | length > limit %}
-      <p class="quiet">And {{ section.items | length - limit }} more.</p>
+      {% if shown.n_more %}
+      <p class="quiet">And {{ shown.n_more }} more.</p>
       {% endif %}
       {% if section.incomplete %}
       <p class="quiet">{{ section.incomplete }}</p>
@@ -136,6 +138,6 @@ footer { padding-bottom: 32px; color: var(--soft); font-size: 13px; }
   </div>
   {% endfor %}
 </main>
-<footer class="wrap">Made at {{ brief.made_at.strftime("%-I:%M %p") }}.</footer>
+<footer class="wrap">Made at {{ brief.made_at.strftime("%-I:%M %p") }}.{% if n_muted %} {{ n_muted }} muted; <code>morning-brief muted</code> lists {{ "it" if n_muted == 1 else "them" }}.{% endif %}</footer>
 </body>
 </html>

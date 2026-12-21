@@ -61,6 +61,16 @@ morning-brief install      # the launchd agent; `morning-brief uninstall` remove
 
 It makes a page at `at` (23:45 at the latest) on your `workdays`, once `scheduled = true` is set, and a notification says when the page is ready or what went wrong. If the Mac was asleep then, it runs when the Mac wakes. It tries once a day, so a failed run isn't paid for again; run `morning-brief` yourself to try again. The log is `~/Library/Logs/morning-brief.log`.
 
+### Mute an item
+
+```sh
+morning-brief mute 3 7     # hide items 3 and 7, numbered as on the page
+morning-brief muted        # what is muted, numbered for unmute
+morning-brief unmute 1
+```
+
+The numbers belong to the brief, so muting one item doesn't renumber the rest, and the page is drawn again at once. A muted item comes back when something new happens on it: a later reply in its Slack thread, a push to its PR, a new review comment or another reason the PR needs you, a later mention, or another due date. A new email is an item of its own. Two items from one message can't be muted, since nothing tells them apart.
+
 ### Change the look
 
 Edit [page.html.j2](./src/tools/morning_brief/page.html.j2) and run `morning-brief --redraw`.

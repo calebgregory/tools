@@ -10,7 +10,7 @@ _Node = dict[str, ty.Any]
 def _review(number: int, *, reviewers: ty.Sequence[str] = ("me",), **overrides: ty.Any) -> _Node:
     return {
         "number": number, "title": f"review {number}", "url": f"https://github.com/r/pull/{number}",
-        "isDraft": False, "additions": 1200, "deletions": 3, "createdAt": "2026-12-15T17:00:00Z",
+        "isDraft": False, "additions": 1200, "deletions": 3, "createdAt": "2026-12-15T17:00:00Z", "headRefOid": "a1",
         "author": {"login": "ana"},
         "reviewRequests": {"nodes": [{"requestedReviewer": {"login": r} if r else {}} for r in reviewers]},
         **overrides,
@@ -21,10 +21,10 @@ def _mine(number: int, *, checks: str = "SUCCESS", thread_authors: ty.Sequence[_
     return {
         "number": number, "title": f"mine {number}", "url": f"https://github.com/r/pull/{number}",
         "isDraft": False, "reviewDecision": "REVIEW_REQUIRED", "mergeStateStatus": "BLOCKED",
-        "updatedAt": "2026-12-15T17:00:00Z",
+        "updatedAt": "2026-12-15T17:00:00Z", "headRefOid": "a1",
         "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": checks}}}]},
         "reviewThreads": {
-            "nodes": [{"isResolved": False, "comments": {"nodes": [{"author": a}]}} for a in thread_authors]
+            "nodes": [{"isResolved": False, "comments": {"nodes": [{"id": f"c{n}", "author": a}]}} for n, a in enumerate(thread_authors)]
         },
         **overrides,
     }  # fmt: skip
@@ -123,3 +123,46 @@ def test_an_approved_pr_is_ready_only_when_github_says_it_can_merge() -> None:
     )
 
     assert titles == ["Merge: mine 3", "Rebase: mine 4"]
+
+
+def _versions(**data: ty.Sequence[_Node]) -> dict[str, str]:
+    full = {
+        "viewer": {"login": "me"},
+        "reviews": {"nodes": []},
+        "mine": {"nodes": []},
+        "mentions": {"nodes": []},
+    }
+    for name, nodes in data.items():
+        full[name] = {"nodes": nodes}
+    return {item.key: item.version for item in github.rank(full, _TODAY)}
+
+
+def test_a_push_or_a_new_reason_is_something_new_on_a_pr() -> None:
+    failing = _versions(mine=[_mine(1, checks="FAILURE")])
+    pushed = _versions(mine=[_mine(1, checks="FAILURE", headRefOid="b2")])
+    approved = _versions(mine=[_mine(1, reviewDecision="APPROVED", mergeStateStatus="CLEAN")])
+    same = _versions(mine=[_mine(1, checks="FAILURE", updatedAt="2026-12-16T09:00:00Z")])
+
+    assert failing.keys() == pushed.keys() == approved.keys() == same.keys()
+    assert failing != pushed and failing != approved and failing == same
+
+
+def test_a_later_mention_is_something_new() -> None:
+    first = _issue(1, _post("ana", "@me?", "2026-12-15T00:00:00Z"))
+    again = _issue(
+        1, _post("ana", "@me?", "2026-12-15T00:00:00Z"), _post("ana", "@me!", "2026-12-16T00:00:00Z")
+    )
+
+    assert _versions(mentions=[first]) != _versions(mentions=[again])
+
+
+def _thread(comment_id: str, login: str = "ana") -> _Node:
+    return {"isResolved": False, "comments": {"nodes": [{"id": comment_id, "author": {"login": login}}]}}
+
+
+def test_a_new_reply_in_a_thread_that_already_waited_is_something_new() -> None:
+    def waiting(*comment_ids: str) -> dict[str, str]:
+        return _versions(mine=[{**_mine(1), "reviewThreads": {"nodes": [_thread(c) for c in comment_ids]}}])
+
+    assert waiting("c1", "c2") != waiting("c1", "c3")
+    assert waiting("c1", "c2") == waiting("c2", "c1")

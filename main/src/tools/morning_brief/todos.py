@@ -101,6 +101,8 @@ def _item(todo: Todo, today: dt.date, vault_root: Path | None) -> Item:
         detail,
         _note_link(todo.path, vault_root),
         due_today=todo.due == today,
+        key=f"todo:{todo.path}:{todo.heading}:{todo.text}",
+        version=f"{todo.due or ''}",
     )
 
 

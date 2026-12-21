@@ -21,6 +21,7 @@ from tools.morning_brief import (
     headline,
     messages,
     model,
+    mutes,
     page,
     schedule,
     todos,
@@ -220,10 +221,19 @@ def _saved_today(pages_dir: Path, today: dt.date) -> Brief | None:
         return None
 
 
+def _page_made_at(pages_dir: Path) -> dt.datetime | None:
+    """When the brief on `latest.html` was made."""
+    latest = pages_dir / "latest.html"
+    return page.made_at(latest.read_text()) if latest.exists() else None
+
+
 def _is_published(brief: Brief, pages_dir: Path) -> bool:
-    """Whether its page was drawn after its items were saved. The items are saved first, since they cost money."""
-    items, latest = pages_dir / f"{brief.made_at:%Y-%m-%d}.json", pages_dir / "latest.html"
-    return latest.exists() and latest.stat().st_mtime_ns >= items.stat().st_mtime_ns
+    """Whether the page shows this brief, drawn after the mutes were last saved. The mutes are saved before
+    the page, so a page drawn with older ones is behind."""
+    latest, mutes_path = pages_dir / "latest.html", mutes.path(pages_dir)
+    if _page_made_at(pages_dir) != brief.made_at:
+        return False
+    return not mutes_path.exists() or latest.stat().st_mtime_ns >= mutes_path.stat().st_mtime_ns
 
 
 def _delete_old(pages_dir: Path, today: dt.date, keep_days: int) -> None:
@@ -238,8 +248,11 @@ def _latest_saved(pages_dir: Path) -> Path | None:
     return max((path for path in pages_dir.glob("*.json") if _DATED.fullmatch(path.name)), default=None)
 
 
-def _draw(brief: Brief, settings: env.MorningBriefConfig) -> Path:
-    html = page.render(brief, items_per_category=settings.items_per_category)
+def _draw(brief: Brief, settings: env.MorningBriefConfig, html: str | None = None) -> Path:
+    """`html` is the page already rendered, for a change of mutes; otherwise it is rendered here."""
+    if html is None:
+        mutes_now = mutes.load(mutes.path(settings.pages_dir))
+        html = page.render(brief, items_per_category=settings.items_per_category, mutes=mutes_now)
     latest = settings.pages_dir / "latest.html"
     for path in (settings.pages_dir / f"{brief.made_at:%Y-%m-%d}.html", latest):
         _write(path, html)
@@ -249,9 +262,11 @@ def _draw(brief: Brief, settings: env.MorningBriefConfig) -> Path:
 def _make(config: env.EnvTomlConfig) -> Brief:
     """Gathers today's brief, saves it and draws its page."""
     settings = config.morning_brief
-    brief = _gather(config, dt.datetime.now().astimezone())
+    brief = mutes.with_unique_keys(_gather(config, dt.datetime.now().astimezone()))
     _write(settings.pages_dir / f"{brief.made_at:%Y-%m-%d}.json", model.to_json(brief))
     _delete_old(settings.pages_dir, brief.made_at.date(), settings.keep_days)
+    mutes_path = mutes.path(settings.pages_dir)
+    _write(mutes_path, mutes.to_json(mutes.kept(mutes.load(mutes_path), brief)))
     _draw(brief, settings)
     logger.info("Claude cost $%.2f at API prices; %d settled", brief.cost_usd, len(brief.settled))
     return brief
@@ -279,6 +294,79 @@ def morning_brief(*, redraw: bool = False, show: bool = False) -> None:
     print(latest)
     if show:
         subprocess.run(["open", str(latest)], check=True)
+
+
+@contextlib.contextmanager
+def _last_brief(settings: env.MorningBriefConfig) -> ty.Iterator[Brief]:
+    """The brief on the page, while no run can replace it."""
+    with _only_run(settings.pages_dir) as is_only_run:
+        if not is_only_run:
+            raise argh.CommandError("another run is making the page; that can take two or three minutes")
+        made_at = _page_made_at(settings.pages_dir)
+        if made_at is None:
+            raise argh.CommandError(f"no page in {settings.pages_dir}; run morning-brief first")
+        saved = _latest_saved(settings.pages_dir)
+        brief = model.from_json(saved.read_text()) if saved else None
+        if brief is None or brief.made_at != made_at:
+            raise argh.CommandError(
+                "the page doesn't show the last brief saved, so its numbers may name other items; "
+                "run `morning-brief --redraw`, look again, then mute"
+            )
+        yield brief
+
+
+def mute(*numbers: int) -> None:
+    """Hide the items with these numbers on the page, until something new happens on them."""
+    settings = env.require_env().morning_brief
+    with _last_brief(settings) as brief:
+        mutes_now = mutes.load(mutes.path(settings.pages_dir))
+        on_page = page.numbered(brief)
+        if unknown := [n for n in numbers if n not in on_page]:
+            raise argh.CommandError(f"the page has no item {unknown[0]}")
+        if cannot := [n for n in numbers if not on_page[n].key]:
+            raise argh.CommandError(
+                f"item {cannot[0]} can't be muted, since nothing tells it apart from another item"
+            )
+        now = dt.datetime.now().astimezone()
+        for n in numbers:
+            mutes_now = mutes.mute(mutes_now, on_page[n], now)
+        _publish(brief, settings, mutes_now)
+        for n in numbers:
+            print(f"muted {n}: {on_page[n].title}")
+
+
+def _publish(brief: Brief, settings: env.MorningBriefConfig, mutes_now: mutes.Mutes) -> None:
+    """Saves the mutes and draws the page with them. Rendering first means a failure changes nothing, and a
+    page left behind is harmless, since numbers belong to the brief and to each mute; the next scheduled
+    start redraws it."""
+    html = page.render(brief, items_per_category=settings.items_per_category, mutes=mutes_now)
+    _write(mutes.path(settings.pages_dir), mutes.to_json(mutes_now))
+    _draw(brief, settings, html)
+
+
+def muted() -> None:
+    """List what is muted, numbered for `unmute`. A mute keeps its number."""
+    settings = env.require_env().morning_brief
+    listed = sorted(
+        mutes.load(mutes.path(settings.pages_dir)).by_key.values(), key=lambda each: each.number
+    )
+    for each in listed:
+        print(f"{each.number}  {each.title}  (since {each.muted_at:%a %b %-d})")
+    if not listed:
+        print("nothing is muted")
+
+
+def unmute(*numbers: int) -> None:
+    """Show these again, numbered as `muted` lists them."""
+    settings = env.require_env().morning_brief
+    with _last_brief(settings) as brief:
+        mutes_now = mutes.load(mutes.path(settings.pages_dir))
+        by_number = {each.number: each for each in mutes_now.by_key.values()}
+        if unknown := [n for n in numbers if n not in by_number]:
+            raise argh.CommandError(f"nothing is muted as {unknown[0]}; `morning-brief muted` lists them")
+        _publish(brief, settings, mutes.unmute(mutes_now, numbers))
+        for n in numbers:
+            print(f"unmuted {n}: {by_number[n].title}")
 
 
 def _at(settings: env.MorningBriefConfig) -> dt.time:
@@ -386,5 +474,5 @@ def cli() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     parser = argh.ArghParser()
     parser.set_default_command(morning_brief)
-    parser.add_commands([run_if_due, install, uninstall])
+    parser.add_commands([mute, muted, unmute, run_if_due, install, uninstall])
     parser.dispatch()

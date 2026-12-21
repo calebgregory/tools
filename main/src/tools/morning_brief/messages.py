@@ -15,7 +15,7 @@ import typing as ty
 from pathlib import Path
 
 from tools import claude
-from tools.morning_brief import calendar, connectors, coverage
+from tools.morning_brief import calendar, connectors, coverage, mutes
 from tools.morning_brief.model import Item, Settled
 
 logger = logging.getLogger(__name__)
@@ -275,10 +275,20 @@ def _rank(item: _Found, due_soon: dt.date) -> tuple[int, str]:
     return tier, item.asked_at
 
 
-def _link(item: _Found, tool_calls: ty.Sequence[claude.ToolCall]) -> str:
-    find = {"slack": coverage.slack_source, "email": coverage.email_source}[item.source]
-    source = find(tool_calls, item.source_id)
-    return source.link if source else ""
+class _Place(ty.NamedTuple):
+    link: str
+    version: str
+
+
+def _place(item: _Found, tool_calls: ty.Sequence[claude.ToolCall]) -> _Place:
+    """Where the item was asked, and the newest reply there. A new email is a source of its own."""
+    if item.source == "email":
+        email = coverage.email_source(tool_calls, item.source_id)
+        return _Place(email.link if email else "", "")
+    message = coverage.slack_source(tool_calls, item.source_id)
+    if message is None:
+        return _Place("", "")
+    return _Place(message.link, f"{mutes.ORDERED}{coverage.latest_in_thread(tool_calls, message)}")
 
 
 def _items(
@@ -288,10 +298,13 @@ def _items(
         Item(
             item.title,
             item.detail,
-            _link(item, tool_calls),
+            place.link,
             due_today=item.due is not None and item.due <= today,
+            key=f"{item.source}:{item.source_id}",
+            version=place.version,
         )
         for item in found
+        for place in [_place(item, tool_calls)]
     ]
 
 

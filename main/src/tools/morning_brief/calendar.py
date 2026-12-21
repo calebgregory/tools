@@ -9,6 +9,8 @@ from tools.morning_brief.model import Item, Meeting
 
 
 class Event(ty.NamedTuple):
+    id: str
+    """Outlook's own."""
     meeting: Meeting
     organized_by_me: bool
     has_others: bool
@@ -39,6 +41,7 @@ def events(tool_calls: ty.Iterable[ToolCall]) -> list[Event]:
     return sorted(
         (
             Event(
+                data["id"],
                 Meeting(
                     data["subject"],
                     records.moment(data["start"]),
@@ -65,6 +68,8 @@ def to_prepare(day: dt.date, all_events: ty.Iterable[Event]) -> list[Item]:
             title=f"Prepare for {event.meeting.title}",
             detail=f"You're running it on {day:%A} at {event.meeting.start:%-I:%M %p}.",
             link=event.meeting.link,
+            key=f"prepare:{event.id}",
+            version=event.meeting.start.isoformat(),
         )
         for event in all_events
         if event.organized_by_me and event.has_others and event.meeting.start.date() == day

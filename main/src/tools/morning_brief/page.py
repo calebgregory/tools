@@ -4,13 +4,17 @@ import base64
 import datetime as dt
 import functools
 import math
+import re
 import typing as ty
 from pathlib import Path
 
 import jinja2
 
 from tools.morning_brief import links
-from tools.morning_brief.model import Brief, Meeting
+from tools.morning_brief.model import Brief, Item, Meeting, Section
+from tools.morning_brief.mutes import NONE as mutes_none
+from tools.morning_brief.mutes import Mutes
+from tools.morning_brief.mutes import hides as mute_hides
 
 _HERE: ty.Final = Path(__file__).parent
 _FONT: ty.Final = _HERE / "assets/fraunces-latin-600-normal.woff2"
@@ -101,13 +105,52 @@ def _template() -> jinja2.Template:
     return environment.get_template("page.html.j2")
 
 
-def render(brief: Brief, *, items_per_category: int) -> str:
+class _Shown(ty.NamedTuple):
+    section: Section
+    entries: list[tuple[int, Item]]
+    """Each with its number on the page."""
+    n_more: int
+
+
+_MADE_AT: ty.Final = re.compile(r'<meta name="brief-made-at" content="([^"]+)">')
+
+
+def made_at(html: str) -> dt.datetime | None:
+    """When the brief that a page shows was made. The page carries it, so the two can't disagree."""
+    found = _MADE_AT.search(html)
+    return dt.datetime.fromisoformat(found[1]) if found else None
+
+
+def numbered(brief: Brief) -> dict[int, Item]:
+    """Every item of a brief, numbered down the page in reading order. The numbers belong to the brief, so
+    that neither a mute nor the limit per section changes which item a number names."""
+    sections = [s for s in (brief.slack, brief.email, brief.github, brief.dont_forget) if s]
+    return dict(enumerate((item for section in sections for item in section.items), 1))
+
+
+def _shown(brief: Brief, *, items_per_category: int, mutes: Mutes) -> list[_Shown]:
+    number_by_item = {id(item): n for n, item in numbered(brief).items()}
+    shown = []
+    for section in (s for s in (brief.slack, brief.email, brief.github, brief.dont_forget) if s):
+        visible = [item for item in section.items if not mute_hides(mutes, item)]
+        entries = [(number_by_item[id(item)], item) for item in visible[:items_per_category]]
+        shown.append(_Shown(section, entries, len(visible) - len(entries)))
+    return shown
+
+
+def render(brief: Brief, *, items_per_category: int, mutes: Mutes | None = None) -> str:
+    mutes = mutes or mutes_none
     meetings = brief.day.meetings if brief.day else ()
+    shown = {
+        each.section.title: each
+        for each in _shown(brief, items_per_category=items_per_category, mutes=mutes)
+    }
     columns = ((brief.slack, brief.email), (brief.github, brief.dont_forget))
+    hidden = [item for each in shown.values() for item in each.section.items if mute_hides(mutes, item)]
     return _template().render(
         brief=brief,
-        limit=items_per_category,
-        columns=[[section for section in column if section] for column in columns],
+        columns=[[shown[section.title] for section in column if section] for column in columns],
+        n_muted=len(hidden),
         curve=_curve(brief.made_at, meetings),
         meetings=list(zip(meetings, overlapping(meetings), strict=True)),
         width=_WIDTH,

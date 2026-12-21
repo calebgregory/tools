@@ -268,6 +268,14 @@ def slack_source(tool_calls: ty.Iterable[ToolCall], source_id: str) -> records.S
     return _found_slack(tool_calls).get(source_id)
 
 
+def latest_in_thread(tool_calls: ty.Iterable[ToolCall], message: records.SlackMessage) -> str:
+    """The time of the newest message seen in the thread of `message`, or of the message itself."""
+    root = message.thread_ts or message.ts
+    found = _found_slack(tool_calls).values()
+    in_thread = [m.ts for m in found if m.channel_id == message.channel_id and root in (m.thread_ts, m.ts)]
+    return max([message.ts, *in_thread])
+
+
 def email_source(tool_calls: ty.Iterable[ToolCall], source_id: str) -> records.Email | None:
     return _found_email(tool_calls).get(source_id)
 

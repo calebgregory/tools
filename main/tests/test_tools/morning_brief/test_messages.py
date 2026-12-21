@@ -289,3 +289,15 @@ def test_findings_from_a_source_that_was_not_read_are_left_out(
 
     assert [item.title for item in result.promises] == [s for s in sources if s != left_out]
     assert [settled.title for settled in result.settled] == [s for s in sources if s != left_out]
+
+
+def test_an_ask_keeps_its_key_when_claude_names_its_kind_differently() -> None:
+    calls = [slack_page(slack_record("C1", "1600000000.000001"))]
+    as_ask, as_approval = (
+        messages._items(
+            [_found(source_id="C1/1600000000.000001", kind=kind)], calls, dt.date(2026, 12, 17)
+        )[0]
+        for kind in ("ask", "approval")
+    )
+
+    assert as_ask.key == as_approval.key and as_ask.version == as_approval.version
