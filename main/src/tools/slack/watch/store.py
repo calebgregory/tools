@@ -9,6 +9,7 @@ import hashlib
 import logging
 import sqlite3
 import typing as ty
+from dataclasses import dataclass
 from pathlib import Path
 
 from tools.slack.threads import Thread
@@ -38,50 +39,60 @@ def _digest(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-class VerdictStore:
+@dataclass(frozen=True)
+class VerdictCache:
     """A verdict holds for the exact messages and the exact prompt, note and models it came from."""
 
-    def __init__(self, path: Path, prompt_version: str, *, now: dt.datetime | None = None) -> None:
-        self._path = path
-        self._prompt_digest = _digest(prompt_version)
-        self._now = (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
-        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with self._connect() as db:
-            if db.execute("PRAGMA user_version").fetchone()[0] != _SCHEMA_VERSION:
-                # Verdicts can be asked for again, so an older table is replaced rather than migrated.
-                logger.warning("starting an empty verdict table in %s", path)
-                db.execute("DROP TABLE IF EXISTS verdicts")
-                db.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
-            db.execute(_CREATE)
-            expired = (self._now - _KEEP_FOR).isoformat(timespec="seconds")
-            n_deleted = db.execute("DELETE FROM verdicts WHERE judged_at < ?", (expired,)).rowcount
-        if n_deleted:
-            logger.info("deleted %d verdicts older than %d days", n_deleted, _KEEP_FOR.days)
+    path: Path
+    prompt_digest: str
+    judged_at: dt.datetime
+    """Stamped on each verdict put now; verdicts older than 90 days before it are gone."""
 
-    @contextlib.contextmanager
-    def _connect(self) -> ty.Iterator[sqlite3.Connection]:
-        """A connection per use, since judging runs in several threads."""
-        with contextlib.closing(sqlite3.connect(self._path, timeout=30)) as db, db:
-            yield db
 
-    def get(self, thread: Thread) -> Verdict | None:
-        with self._connect() as db:
-            row = db.execute(
-                "SELECT kind, topic, score, why, opened_ts, lowered_why FROM verdicts"
-                " WHERE channel_id = ? AND root_ts = ? AND messages_digest = ? AND prompt_digest = ?",
-                (*thread.ref, _digest(render_messages(thread)), self._prompt_digest),
-            ).fetchone()
-        return Verdict(*row) if row else None
+def open_cache(path: Path, prompt_version: str, *, now: dt.datetime | None = None) -> VerdictCache:
+    """Makes the table if it's missing, replacing one of an older schema, and deletes expired verdicts."""
+    cache = VerdictCache(path, _digest(prompt_version), (now or dt.datetime.now(dt.UTC)).astimezone(dt.UTC))
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with _connect(cache) as db:
+        if db.execute("PRAGMA user_version").fetchone()[0] != _SCHEMA_VERSION:
+            # Verdicts can be asked for again, so an older table is replaced rather than migrated.
+            logger.warning("starting an empty verdict table in %s", path)
+            db.execute("DROP TABLE IF EXISTS verdicts")
+            db.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+        db.execute(_CREATE)
+        expired = (cache.judged_at - _KEEP_FOR).isoformat(timespec="seconds")
+        n_deleted = db.execute("DELETE FROM verdicts WHERE judged_at < ?", (expired,)).rowcount
+    if n_deleted:
+        logger.info("deleted %d verdicts older than %d days", n_deleted, _KEEP_FOR.days)
+    return cache
 
-    def put(self, thread: Thread, verdict: Verdict) -> None:
-        with self._connect() as db:
-            db.execute(
-                "INSERT OR REPLACE INTO verdicts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    *thread.ref,
-                    _digest(render_messages(thread)),
-                    self._prompt_digest,
-                    *verdict,
-                    self._now.isoformat(timespec="seconds"),
-                ),
-            )
+
+@contextlib.contextmanager
+def _connect(cache: VerdictCache) -> ty.Iterator[sqlite3.Connection]:
+    """A connection per use, since judging runs in several threads."""
+    with contextlib.closing(sqlite3.connect(cache.path, timeout=30)) as db, db:
+        yield db
+
+
+def get(cache: VerdictCache, thread: Thread) -> Verdict | None:
+    with _connect(cache) as db:
+        row = db.execute(
+            "SELECT kind, topic, score, why, opened_ts, lowered_why FROM verdicts"
+            " WHERE channel_id = ? AND root_ts = ? AND messages_digest = ? AND prompt_digest = ?",
+            (*thread.ref, _digest(render_messages(thread)), cache.prompt_digest),
+        ).fetchone()
+    return Verdict(*row) if row else None
+
+
+def put(cache: VerdictCache, thread: Thread, verdict: Verdict) -> None:
+    with _connect(cache) as db:
+        db.execute(
+            "INSERT OR REPLACE INTO verdicts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                *thread.ref,
+                _digest(render_messages(thread)),
+                cache.prompt_digest,
+                *verdict,
+                cache.judged_at.isoformat(timespec="seconds"),
+            ),
+        )

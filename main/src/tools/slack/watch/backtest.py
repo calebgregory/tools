@@ -11,10 +11,9 @@ from thds.core import parallel
 from thds.core.thunks import thunking
 
 from tools.slack import threads as slack_threads
-from tools.slack.threads import SlackReader, Thread, ThreadRef
-from tools.slack.watch import judge, judging, replay
+from tools.slack.threads import Slack, Thread, ThreadRef
+from tools.slack.watch import judge, judging, replay, store
 from tools.slack.watch.replay import Alert, AlertPolicy, Judged, Run, Snapshot, WorkingTime
-from tools.slack.watch.store import VerdictStore
 from tools.slack.watch.topics import TopicsNote
 
 logger = logging.getLogger(__name__)
@@ -58,22 +57,25 @@ class Backtest:
     """Of the calls this run made; verdicts already stored cost nothing."""
 
 
-def _discover(
-    reader: SlackReader, since: dt.datetime, until: dt.datetime, mute: ty.Sequence[str]
-) -> Discovery:
+def _discover(slack: Slack, since: dt.datetime, until: dt.datetime, mute: ty.Sequence[str]) -> Discovery:
     days = [since.date() + dt.timedelta(days=n) for n in range((until.date() - since.date()).days + 1)]
     found_anywhere: set[ThreadRef] = set()
     messages: set[tuple[str, str]] = set()
     for day in days:
-        on_day = reader.search(day)
+        on_day = slack_threads.search(slack, day)
         logger.info("%s: search found %d threads", day, len(on_day.refs))
         found_anywhere |= on_day.refs
         messages |= on_day.messages
 
-    channels = [reader.channel(channel_id) for channel_id in sorted({r.channel_id for r in found_anywhere})]
+    channels = [
+        slack_threads.channel(slack, channel_id)
+        for channel_id in sorted({r.channel_id for r in found_anywhere})
+    ]
     watched_ids = {c.id for c in channels if c.is_readable and not judging.is_muted(c.name, mute)}
     found_by_search = {ref for ref in found_anywhere if ref.channel_id in watched_ids}
-    roots = {ref for channel_id in watched_ids for ref in reader.channel_roots(channel_id, since)}
+    roots = {
+        ref for channel_id in watched_ids for ref in slack_threads.channel_roots(slack, channel_id, since)
+    }
     return Discovery(
         refs=frozenset(found_by_search | roots),
         n_channels=len(watched_ids),
@@ -115,7 +117,7 @@ def _before_joining(thread: Thread, user_id: str) -> _Work | None:
 
 
 def run_backtest(
-    reader: SlackReader,
+    slack: Slack,
     since: dt.datetime,
     until: dt.datetime,
     note: TopicsNote,
@@ -124,18 +126,18 @@ def run_backtest(
     policy: AlertPolicy,
     store_path: Path,
 ) -> Backtest:
-    discovery = _discover(reader, since, until, mute)
+    discovery = _discover(slack, since, until, mute)
     logger.info("reading %d threads in %d channels", len(discovery.refs), discovery.n_channels)
     fetched = parallel.yield_results(
-        [thunking(reader.thread)(ref) for ref in sorted(discovery.refs)],
+        [thunking(slack_threads.thread)(slack, ref) for ref in sorted(discovery.refs)],
         executor_cm=judging.slack_pool(),
         named="slack threads",
     )
-    read = judging.still_readable(reader, (thread for thread in fetched if thread is not None))
+    read = judging.still_readable(slack, (thread for thread in fetched if thread is not None))
     thread_by_ref = {thread.ref: thread for thread in read}
 
-    user_id = reader.user_id
-    user_name = reader.user_name(user_id)
+    user_id = slack.session.user_id
+    user_name = slack_threads.user_name(slack, user_id)
     runs = list(replay.yield_runs(since, until, working))
     in_period = [t for t in thread_by_ref.values() if t.messages[-1].posted_at > since]
     joining = [
@@ -146,10 +148,10 @@ def run_backtest(
     works = [*_yield_work(replay.yield_snapshots(in_period, runs, user_id)), *joining]
     logger.info("judging %d batches", len(works))
 
-    store = VerdictStore(store_path, judge.prompt_version(note, user_name))
+    cache = store.open_cache(store_path, judge.prompt_version(note, user_name))
 
     def judge_work(work: _Work) -> tuple[_Work, judging.JudgedBatch]:
-        return work, judging.judge_batch(work.threads, work.now, note, user_name, store)
+        return work, judging.judge_batch(work.threads, work.now, note, user_name, cache)
 
     results = list(
         parallel.yield_results(

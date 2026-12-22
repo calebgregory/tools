@@ -15,12 +15,11 @@ import typing as ty
 from pathlib import Path
 
 from tools.slack import api
-from tools.slack.threads import SlackReader, Thread, ThreadRef, posted_at
-from tools.slack.watch import items, judging, replay
+from tools.slack import threads as slack_threads
+from tools.slack.threads import Slack, Thread, ThreadRef, posted_at
+from tools.slack.watch import items, judging, replay, state, store
 from tools.slack.watch.items import Item
 from tools.slack.watch.judge import Verdict
-from tools.slack.watch import state
-from tools.slack.watch.store import VerdictStore
 from tools.slack.watch.topics import TopicsNote
 
 logger = logging.getLogger(__name__)
@@ -40,51 +39,52 @@ class Checked(ty.NamedTuple):
     cost_usd: float
 
 
-def _is_watched(reader: SlackReader, channel_id: str, mute: ty.Sequence[str]) -> bool:
-    channel = reader.channel(channel_id)
+def _is_watched(slack: Slack, channel_id: str, mute: ty.Sequence[str]) -> bool:
+    channel = slack_threads.channel(slack, channel_id)
     return channel.is_readable and not judging.is_muted(channel.name, mute)
 
 
-def _threads_posted_in(reader: SlackReader, since: dt.datetime, now: dt.datetime) -> set[ThreadRef]:
+def _threads_posted_in(slack: Slack, since: dt.datetime, now: dt.datetime) -> set[ThreadRef]:
     """Threads with a message posted after `since`, in any channel search can see."""
     days = [since.date() + dt.timedelta(days=n) for n in range((now.date() - since.date()).days + 1)]
     return {
         ref
         for day in days
-        for (_, ts), ref in reader.search(day).thread_by_message.items()
+        for (_, ts), ref in slack_threads.search(slack, day).thread_by_message.items()
         if posted_at(ts) > since
     }
 
 
-def _read(reader: SlackReader, refs: ty.Iterable[ThreadRef]) -> tuple[list[Thread], set[ThreadRef]]:
+def _read(slack: Slack, refs: ty.Iterable[ThreadRef]) -> tuple[list[Thread], set[ThreadRef]]:
     """The threads, and those that couldn't be read now."""
     threads, failed = [], set()
     for ref in refs:
         try:
-            thread = reader.thread(ref)
+            thread = slack_threads.thread(slack, ref)
         except (api.SlackError, ValueError) as error:
             logger.warning("couldn't read %s %s: %s", *ref, error)
             failed.add(ref)
             continue
         if thread is not None:
             threads.append(thread)
-    return judging.still_readable(reader, threads), failed
+    return judging.still_readable(slack, threads), failed
 
 
 def check(
-    reader: SlackReader,
+    slack: Slack,
     state_path: Path,
-    verdicts: VerdictStore,
+    verdicts: store.VerdictCache,
     note: TopicsNote,
     mute: ty.Sequence[str],
     now: dt.datetime,
 ) -> Checked:
     since = state.last_checked_at(state_path) or now - _FIRST_LOOK_BACK
     left_over = state.unjudged(state_path)
-    candidates = _threads_posted_in(reader, since - _SEARCH_OVERLAP, now) | set(left_over)
-    watched = {ref for ref in candidates if _is_watched(reader, ref.channel_id, mute)}  # retries too
-    threads, unreadable = _read(reader, sorted(watched))
-    user_id, user_name = reader.user_id, reader.user_name(reader.user_id)
+    candidates = _threads_posted_in(slack, since - _SEARCH_OVERLAP, now) | set(left_over)
+    watched = {ref for ref in candidates if _is_watched(slack, ref.channel_id, mute)}  # retries too
+    threads, unreadable = _read(slack, sorted(watched))
+    user_id = slack.session.user_id
+    user_name = slack_threads.user_name(slack, user_id)
     logger.info("judging %d threads with new messages since %s", len(threads), f"{since:%a %H:%M}")
 
     users_own = [thread for thread in threads if replay.is_users_own(thread, user_id)]

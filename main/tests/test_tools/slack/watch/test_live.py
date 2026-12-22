@@ -5,11 +5,11 @@ from pathlib import Path
 import pytest
 
 from tools.slack import api
-from tools.slack.threads import Channel, Found, SlackReader, Thread, ThreadRef
-from tools.slack.watch import judging, live
+from tools.slack import threads as slack_threads
+from tools.slack.threads import Channel, Found, Thread, ThreadRef
+from tools.slack.watch import judging, live, store
 from tools.slack.watch.judge import Kind, Verdict
 from tools.slack.watch import state
-from tools.slack.watch.store import VerdictStore
 from tools.slack.watch.topics import TopicsNote
 
 from .items.shared import ME, NOON, message, thread
@@ -19,7 +19,7 @@ _NOTE = TopicsNote("", {"Boats": "owner"})
 
 
 class _Slack:
-    """Stands in for the Slack reader: each thread, and which threads fail to read."""
+    """Stands in for Slack, as a `Slack` record's session: each thread, and which threads fail to read."""
 
     def __init__(self, threads: ty.Sequence[Thread], *, unreadable: ty.Collection[ThreadRef] = ()) -> None:
         self._thread_by_ref = {t.ref: t for t in threads}
@@ -48,6 +48,18 @@ class _Slack:
 
     def user_name(self, user_id: str) -> str:
         return "Me"
+
+
+def _as_slack(fake: _Slack) -> slack_threads.Slack:
+    return slack_threads.Slack(ty.cast(api.Session, fake))
+
+
+@pytest.fixture(autouse=True)
+def _slack_reads_from_the_fake(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("search", "channel", "channel_now", "thread", "user_name"):
+        monkeypatch.setattr(
+            slack_threads, name, lambda slack, *args, _name=name: getattr(slack.session, _name)(*args)
+        )
 
 
 def _judge_each(
@@ -83,9 +95,9 @@ def _check(
     if fresh:
         state.save(state_path, [], {}, _LAST_CHECK)
     checked = live.check(
-        ty.cast(SlackReader, slack),
+        _as_slack(slack),
         state_path,
-        VerdictStore(tmp_path / "verdicts.sqlite", "p"),
+        store.open_cache(tmp_path / "verdicts.sqlite", "p"),
         _NOTE,
         mute,
         now,
@@ -204,9 +216,9 @@ def test_a_checkmark_saved_after_the_check_started_is_kept(
     later = NOON + dt.timedelta(minutes=15)
 
     checked = live.check(
-        ty.cast(SlackReader, _Slack([question])),
+        _as_slack(_Slack([question])),
         state_path,
-        VerdictStore(tmp_path / "v.sqlite", "p"),
+        store.open_cache(tmp_path / "v.sqlite", "p"),
         _NOTE,
         (),
         later,
@@ -230,11 +242,11 @@ def test_a_note_left_from_a_failed_publish_still_counts(
     def fail(*_args: object) -> None:
         raise OSError("disk full")
 
+    replace = live.os.replace
     monkeypatch.setattr(live.os, "replace", fail)
     with pytest.raises(OSError):
         _check(tmp_path, _Slack([question]), now=NOON + dt.timedelta(minutes=15), fresh=False)
-    monkeypatch.undo()
-    monkeypatch.setattr(judging, "judge_batch", _judge_each({question.ref: "speak_into"}))
+    monkeypatch.setattr(live.os, "replace", replace)
 
     checked = _check(tmp_path, _Slack([question]), now=NOON + dt.timedelta(minutes=30), fresh=False)
 
@@ -253,9 +265,9 @@ def test_a_checkmark_saved_while_the_note_is_being_written_is_kept(
         NOON + dt.timedelta(minutes=15),
     )
     checked = live.check(
-        ty.cast(SlackReader, _Slack([question])),
+        _as_slack(_Slack([question])),
         state_path,
-        VerdictStore(tmp_path / "v.sqlite", "p"),
+        store.open_cache(tmp_path / "v.sqlite", "p"),
         _NOTE,
         (),
         later,

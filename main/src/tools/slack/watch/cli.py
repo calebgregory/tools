@@ -9,7 +9,7 @@ import argh
 
 from tools import env, launchd
 from tools.slack import api
-from tools.slack.threads import SlackReader
+from tools.slack import threads as slack_threads
 from tools.slack.watch import items, judge, live, report, state, store, topics
 from tools.slack.watch.backtest import run_backtest
 from tools.slack.watch.replay import AlertPolicy, WorkingTime
@@ -44,7 +44,7 @@ def backtest(*, days: int = 30, since: str = "", until: str = "") -> None:
     ends = _midnight(until) if until else dt.datetime.now().astimezone()
     starts = _midnight(since) if since else ends - dt.timedelta(days=days)
     result = run_backtest(
-        reader=SlackReader(api.load_session()),
+        slack=slack_threads.Slack(api.load_session()),
         since=starts,
         until=ends,
         note=topics.load(me.topics_file),
@@ -89,13 +89,13 @@ def check(*, scheduled: bool = False, no_alerts: bool = False) -> None:
             print("another check is running")
             return
         note = topics.load(me.topics_file)
-        reader = SlackReader(api.load_session())
-        prompt_version = judge.prompt_version(note, reader.user_name(reader.user_id))
+        slack = slack_threads.Slack(api.load_session())
+        prompt_version = judge.prompt_version(note, slack_threads.user_name(slack, slack.session.user_id))
         open_note = config.reports_dir / _OPEN_NOTE_NAME
         checked = live.check(
-            reader,
+            slack,
             state.DEFAULT_PATH,
-            store.VerdictStore(store.DEFAULT_PATH, prompt_version),
+            store.open_cache(store.DEFAULT_PATH, prompt_version),
             note,
             config.mute,
             now,

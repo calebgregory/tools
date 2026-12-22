@@ -5,7 +5,10 @@ import pytest
 
 from tools.slack import api
 from tools.slack.threads import (
-    SlackReader,
+    user_name,
+    channel_roots,
+    thread,
+    Slack,
     ThreadRef,
     _is_public_match,
     _is_readable,
@@ -49,9 +52,9 @@ def test_a_reply_also_sent_to_the_channel_stands_for_its_thread(monkeypatch: pyt
         {"ts": "1000000004.000000", "subtype": "channel_join"},
     ]
     monkeypatch.setattr(api, "call", lambda *_args, **_params: {"ok": True, "messages": history})
-    reader = SlackReader(api.Session(api_url="https://acme.slack.com/", user_id="U1", token="", cookie=""))
+    slack = Slack(api.Session(api_url="https://acme.slack.com/", user_id="U1", token="", cookie=""))
 
-    roots = reader.channel_roots("C1", dt.datetime(2001, 9, 9).astimezone())
+    roots = channel_roots(slack, "C1", dt.datetime(2001, 9, 9).astimezone())
 
     assert roots == {ThreadRef("C1", "1000000003.000000"), ThreadRef("C1", "1000000001.000000")}
 
@@ -88,9 +91,29 @@ def test_a_thread_outside_readable_channels_is_never_fetched(monkeypatch: pytest
         return {"channel": {"name": "secret", "is_channel": True, "is_member": True, "is_private": True}}
 
     monkeypatch.setattr(api, "call", call)
-    reader = SlackReader(api.Session(api_url="https://acme.slack.com/", user_id="U1", token="", cookie=""))
+    slack = Slack(api.Session(api_url="https://acme.slack.com/", user_id="U1", token="", cookie=""))
 
     with pytest.raises(ValueError, match="C1"):
-        reader.thread(ThreadRef("C1", "1000000001.000000"))
+        thread(slack, ThreadRef("C1", "1000000001.000000"))
 
     assert called == ["conversations.info"]
+
+
+def test_a_name_slack_wont_give_stays_the_id_for_the_whole_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    answers: list[dict[str, ty.Any] | Exception] = [
+        api.SlackError("users.info", "ratelimited"),
+        {"ok": True, "user": {"profile": {"display_name": "Ana"}}},
+    ]
+
+    def call(*_args: object, **_params: str) -> dict[str, ty.Any]:
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(api, "call", call)
+    slack = Slack(api.Session(api_url="https://acme.slack.com/", user_id="U1", token="", cookie=""))
+
+    names = [user_name(slack, "U2"), user_name(slack, "U2")]
+
+    assert names == ["U2", "U2"]
