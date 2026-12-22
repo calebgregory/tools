@@ -33,3 +33,14 @@ def test_refuses_before_reading_slack_when_there_is_nowhere_to_write(
 
     with pytest.raises(argh.CommandError, match="reports-dir"):
         cli.backtest()
+
+
+def test_a_scheduled_check_outside_working_hours_does_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    watch = env.SlackWatchConfig(reports_dir=Path("/reports"), hours="00:00-00:00")
+    config = env.EnvTomlConfig(
+        me=env.MeConfig(topics_file=Path("/topics.md")), slack=env.SlackConfig(watch=watch)
+    )
+    monkeypatch.setattr(env, "require_env", lambda: config)
+    monkeypatch.setattr(api, "load_session", lambda: pytest.fail("read the Slack session"))
+
+    cli.check(scheduled=True)

@@ -7,8 +7,8 @@ import pytest
 from tools import claude
 from tools.slack import threads as slack_threads
 from tools.slack.threads import Channel, Message, Thread, ThreadRef
-from tools.slack.watch import judge
-from tools.slack.watch.backtest import Discovery, SearchCheck, _check_search, _judge_batch, _still_readable
+from tools.slack.watch import judge, judging
+from tools.slack.watch.backtest import Discovery, SearchCheck, _check_search
 from tools.slack.watch.store import VerdictStore
 from tools.slack.watch.topics import TopicsNote
 
@@ -39,7 +39,7 @@ def test_a_channel_that_turned_private_while_we_read_is_dropped() -> None:
 
     public, turned_private = _thread("1000000001.000000"), _thread("1000000001.000000", channel_id="C2")
 
-    kept = _still_readable(ty.cast(slack_threads.SlackReader, _Reader()), [public, turned_private])
+    kept = judging.still_readable(ty.cast(slack_threads.SlackReader, _Reader()), [public, turned_private])
 
     assert kept == [public]
 
@@ -56,7 +56,7 @@ def test_a_lowered_verdict_keeps_the_first_readers_reason(
     monkeypatch.setattr(judge, "judge", lambda *args: claude.Answer(by_reader[args[-1]], 0.5))
     store = VerdictStore(tmp_path / "v.sqlite", "a")
 
-    batch = _judge_batch(threads, _AT, TopicsNote("", {"Boats": "owner"}), "Sam", store)
+    batch = judging.judge_batch(threads, _AT, TopicsNote("", {"Boats": "owner"}), "Sam", store)
 
     expected = [lowered._replace(lowered_why="first says yes"), confirmed, skipped]
     assert batch.verdicts == expected

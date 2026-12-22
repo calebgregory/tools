@@ -1,8 +1,6 @@
 """Fetch a past period from Slack, judge it as the watcher would have, and collect what the report needs."""
 
-import concurrent.futures
 import datetime as dt
-import fnmatch
 import itertools
 import logging
 import typing as ty
@@ -14,16 +12,12 @@ from thds.core.thunks import thunking
 
 from tools.slack import threads as slack_threads
 from tools.slack.threads import SlackReader, Thread, ThreadRef
-from tools.slack.watch import judge, replay
+from tools.slack.watch import judge, judging, replay
 from tools.slack.watch.replay import Alert, AlertPolicy, Judged, Run, Snapshot, WorkingTime
 from tools.slack.watch.store import VerdictStore
 from tools.slack.watch.topics import TopicsNote
 
 logger = logging.getLogger(__name__)
-
-_SLACK_WORKERS: ty.Final = 4  # Slack allows about 50 thread reads a minute, so more only wait
-_CLAUDE_WORKERS: ty.Final = 6
-_THREADS_PER_CALL: ty.Final = 8
 
 
 class Discovery(ty.NamedTuple):
@@ -64,18 +58,6 @@ class Backtest:
     """Of the calls this run made; verdicts already stored cost nothing."""
 
 
-def _claude_pool() -> concurrent.futures.Executor:
-    return concurrent.futures.ThreadPoolExecutor(_CLAUDE_WORKERS)
-
-
-def _slack_pool() -> concurrent.futures.Executor:
-    return concurrent.futures.ThreadPoolExecutor(_SLACK_WORKERS)
-
-
-def _is_muted(channel_name: str, mute: ty.Sequence[str]) -> bool:
-    return any(fnmatch.fnmatchcase(channel_name, pattern) for pattern in mute)
-
-
 def _discover(
     reader: SlackReader, since: dt.datetime, until: dt.datetime, mute: ty.Sequence[str]
 ) -> Discovery:
@@ -89,7 +71,7 @@ def _discover(
         messages |= on_day.messages
 
     channels = [reader.channel(channel_id) for channel_id in sorted({r.channel_id for r in found_anywhere})]
-    watched_ids = {c.id for c in channels if c.is_readable and not _is_muted(c.name, mute)}
+    watched_ids = {c.id for c in channels if c.is_readable and not judging.is_muted(c.name, mute)}
     found_by_search = {ref for ref in found_anywhere if ref.channel_id in watched_ids}
     roots = {ref for channel_id in watched_ids for ref in reader.channel_roots(channel_id, since)}
     return Discovery(
@@ -111,51 +93,6 @@ def _check_search(
     return SearchCheck(len(read_directly), len(read_directly - discovery.found_by_search))
 
 
-def _still_readable(reader: SlackReader, threads: ty.Iterable[Thread]) -> list[Thread]:
-    """Drops any channel that turned private, or that the user left, while we were reading."""
-    threads = list(threads)
-    readable = {
-        channel_id: reader.channel_now(channel_id).is_readable
-        for channel_id in {thread.ref.channel_id for thread in threads}
-    }
-    return [thread for thread in threads if readable[thread.ref.channel_id]]
-
-
-class _JudgedBatch(ty.NamedTuple):
-    verdicts: list[judge.Verdict]
-    cost_usd: float
-
-
-def _judge_batch(
-    batch: ty.Sequence[Thread], now: dt.datetime, note: TopicsNote, user_name: str, store: VerdictStore
-) -> _JudgedBatch:
-    """The first reader's verdicts, with each `speak_into` read again by the second reader."""
-    stored = [store.get(thread) for thread in batch]
-    unjudged = [i for i, verdict in enumerate(stored) if verdict is None]
-    verdict_by_index = {i: verdict for i, verdict in enumerate(stored) if verdict is not None}
-    cost_usd = 0.0
-    if unjudged:
-        first = judge.judge([batch[i] for i in unjudged], now, note, user_name, "first")
-        fresh = dict(zip(unjudged, first.value, strict=True))
-        cost_usd += first.cost_usd
-
-        to_confirm = [i for i, verdict in fresh.items() if verdict.kind == "speak_into"]
-        if to_confirm:
-            second = judge.judge([batch[i] for i in to_confirm], now, note, user_name, "second")
-            fresh |= {
-                i: confirmed
-                if confirmed.kind == "speak_into"
-                else confirmed._replace(lowered_why=fresh[i].why)
-                for i, confirmed in zip(to_confirm, second.value, strict=True)
-            }
-            cost_usd += second.cost_usd
-
-        for i, verdict in fresh.items():
-            store.put(batch[i], verdict)
-        verdict_by_index |= fresh
-    return _JudgedBatch([verdict_by_index[i] for i in range(len(batch))], cost_usd)
-
-
 class _Work(ty.NamedTuple):
     threads: tuple[Thread, ...]
     now: dt.datetime
@@ -165,7 +102,7 @@ class _Work(ty.NamedTuple):
 
 def _yield_work(snapshots: ty.Iterable[Snapshot]) -> ty.Iterator[_Work]:
     for run, of_run in itertools.groupby(snapshots, key=lambda snapshot: snapshot.run):
-        for batch in itertools.batched((snapshot.thread for snapshot in of_run), _THREADS_PER_CALL):
+        for batch in itertools.batched((snapshot.thread for snapshot in of_run), judging.THREADS_PER_CALL):
             yield _Work(batch, run.at, run)
 
 
@@ -191,10 +128,10 @@ def run_backtest(
     logger.info("reading %d threads in %d channels", len(discovery.refs), discovery.n_channels)
     fetched = parallel.yield_results(
         [thunking(reader.thread)(ref) for ref in sorted(discovery.refs)],
-        executor_cm=_slack_pool(),
+        executor_cm=judging.slack_pool(),
         named="slack threads",
     )
-    read = _still_readable(reader, (thread for thread in fetched if thread is not None))
+    read = judging.still_readable(reader, (thread for thread in fetched if thread is not None))
     thread_by_ref = {thread.ref: thread for thread in read}
 
     user_id = reader.user_id
@@ -211,12 +148,14 @@ def run_backtest(
 
     store = VerdictStore(store_path, judge.prompt_version(note, user_name))
 
-    def judge_work(work: _Work) -> tuple[_Work, _JudgedBatch]:
-        return work, _judge_batch(work.threads, work.now, note, user_name, store)
+    def judge_work(work: _Work) -> tuple[_Work, judging.JudgedBatch]:
+        return work, judging.judge_batch(work.threads, work.now, note, user_name, store)
 
     results = list(
         parallel.yield_results(
-            [thunking(judge_work)(work) for work in works], executor_cm=_claude_pool(), named="claude calls"
+            [thunking(judge_work)(work) for work in works],
+            executor_cm=judging.claude_pool(),
+            named="claude calls",
         )
     )
     judged = [

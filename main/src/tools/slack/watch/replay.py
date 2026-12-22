@@ -35,6 +35,9 @@ class WorkingTime:
     start: dt.time
     end: dt.time
 
+    def includes(self, moment: dt.datetime) -> bool:
+        return moment.weekday() in self.days and self.start <= moment.time() <= self.end
+
 
 @dataclass(frozen=True)
 class AlertPolicy:

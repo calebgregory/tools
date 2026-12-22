@@ -69,9 +69,16 @@ class Channel(ty.NamedTuple):
 
 
 class Found(ty.NamedTuple):
-    refs: frozenset[ThreadRef]
-    messages: frozenset[tuple[str, str]]
-    """Channel ID and ts of each message that matched."""
+    thread_by_message: dict[tuple[str, str], ThreadRef]
+    """Each message that matched, by channel ID and ts."""
+
+    @property
+    def refs(self) -> frozenset[ThreadRef]:
+        return frozenset(self.thread_by_message.values())
+
+    @property
+    def messages(self) -> frozenset[tuple[str, str]]:
+        return frozenset(self.thread_by_message)
 
 
 class SlackReader:
@@ -129,10 +136,12 @@ class SlackReader:
             if page >= found["paging"]["pages"]:
                 break
         return Found(
-            refs=frozenset(
-                _ref_from_permalink(m["channel"]["id"], m["ts"], m["permalink"]) for m in matches
-            ),
-            messages=frozenset((match["channel"]["id"], match["ts"]) for match in matches),
+            {
+                (m["channel"]["id"], m["ts"]): _ref_from_permalink(
+                    m["channel"]["id"], m["ts"], m["permalink"]
+                )
+                for m in matches
+            }
         )
 
     def channel_roots(self, channel_id: str, since: dt.datetime) -> set[ThreadRef]:

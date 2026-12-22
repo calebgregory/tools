@@ -85,13 +85,16 @@ Edit [page.html.j2](./src/tools/morning_brief/page.html.j2) and run `morning-bri
 
 ## slackwatch
 
-Finds Slack threads you should speak into or know about, by having Claude judge them against a Markdown note of your topics. Today it only replays a past period, to show what it would have flagged:
+Finds Slack threads you should speak into or know about, by having Claude judge them against a Markdown note of your topics. It doesn't alert yet. Each check rewrites `open.md` in `reports-dir` with everything still open, and you check items off there.
 
 ```sh
-slackwatch backtest --days 30
+slackwatch check              # judge what's new since the last check
+slackwatch install            # check every 15 minutes in your workdays and hours (launchd)
+slackwatch items --json       # open items, for the morning brief
+slackwatch backtest --days 30 # replay a past period, to see what it would have flagged
 ```
 
-It reads public channels you are in, with the session that `lemonaid slack signin` saved, and sends their text to Claude through your Claude Code login. It can't write to Slack. Settings are under `[slack.watch]` and `[me]` in `.env.toml`. Each run writes a new report in `reports-dir`; reports hold Slack content, so keep that folder out of any shared repo. Verdicts are kept in `~/.local/state/slackwatch/` for 90 days, so a second run with the same note asks only about what is new.
+It reads public channels you are in, with the session that `lemonaid slack signin` saved, and sends their text to Claude through your Claude Code login. It can't write to Slack. Settings are under `[slack.watch]` and `[me]` in `.env.toml`. Each run writes a new report in `reports-dir`; reports hold Slack content, so keep that folder out of any shared repo. Verdicts are kept in `~/.local/state/slackwatch/` for 90 days, so a second run with the same note asks only about what is new. The items and your checkmarks are kept there too, in `state.sqlite`.
 
 Each topic in the note is a `## ` heading with a `role:` line (`owner`, `active`, `contributor` or `following`) and whatever prose helps Claude judge. Anything below a `## Suggestions` heading is ignored.
 
