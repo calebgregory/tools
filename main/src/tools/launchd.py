@@ -69,12 +69,15 @@ def _stop(agent: Agent) -> None:
 
 
 def install(agent: Agent) -> None:
-    """Replaces the agent if it is already running."""
+    """Replaces the agent if it is already running.
+
+    The agent should run the copy in `~/.local/bin` that `uv tool install -e ~/tools/main` makes, but it runs
+    the first `agent.command` on the caller's PATH. Under `uv run`, that is the copy in `~/tools/main/.venv/bin`,
+    which goes away when the venv is made again, and the agent then fails to start. Run `install` from a shell
+    where `~/.local/bin` comes first, and check the plist's `ProgramArguments`."""
     executable = shutil.which(agent.command)
     if executable is None:
-        raise argh.CommandError(
-            f"{agent.command} isn't on PATH; install ~/tools/main with `uv tool install`"
-        )
+        raise argh.CommandError(f"{agent.command} isn't on PATH; run `uv tool install -e ~/tools/main`")
 
     agent.plist_path.parent.mkdir(parents=True, exist_ok=True)
     agent.plist_path.write_bytes(render_plist(agent, Path(executable)))
